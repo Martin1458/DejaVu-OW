@@ -48,7 +48,7 @@
   }
 
   function initSupporterPreview() {
-    var toggle = document.getElementById('supporter-preview');
+    var amount = document.getElementById('supporter-amount');
     var useIcon = document.getElementById('supporter-use-icon');
     var buy = document.getElementById('supporter-buy');
     var restore = document.getElementById('supporter-refresh');
@@ -65,8 +65,12 @@
     login.addEventListener('click', function () { overwolf.profile.openLoginDialog(); });
     buy.addEventListener('click', function () {
       buy.disabled = true;
-      DejaVuSupporter.checkout().catch(function () {
+      amount.disabled = true;
+      DejaVuSupporter.checkout(amount.value).catch(function () {
         document.getElementById('supporter-status').textContent = 'Could not open checkout. Please try again.';
+      }).finally(function () {
+        buy.disabled = !DejaVuSupporter.snapshot().canPurchase;
+        amount.disabled = DejaVuSupporter.hasAccess();
       });
     });
     restore.addEventListener('click', function () {
@@ -79,7 +83,8 @@
         checking: 'Checking your purchases...',
         login: 'Sign in to Overwolf to purchase or restore your supporter icon.',
         ready: state.owned ? 'Thank you for supporting DejaVu! Your Pasik icon is unlocked.' : 'No supporter purchase found for this account.',
-        error: 'Could not verify purchases. Check your connection and try Refresh purchases.'
+        error: 'Could not verify purchases. Check your connection and try Restore purchases.',
+        'rate-limited': 'Purchase checks are temporarily limited. Wait ' + state.retryAfterSeconds + ' seconds, then refresh purchases.'
       };
       document.getElementById('supporter-status').textContent = messages[state.status];
       buy.disabled = !state.canPurchase;
@@ -87,24 +92,14 @@
       login.hidden = state.status !== 'login';
       useIcon.disabled = !DejaVuSupporter.hasAccess();
       useIcon.checked = DejaVuSettings.isPasikIconPreferred();
-      document.getElementById('supporter-testing').hidden = !DejaVuSupporter.previewAllowed();
+      amount.disabled = state.owned || state.status === 'checking';
     });
     DejaVuSupporter.start();
     function refresh() {
-      toggle.checked = DejaVuSettings.isSupporterPreviewEnabled();
       useIcon.checked = DejaVuSettings.isPasikIconPreferred();
     }
     refresh();
     window.addEventListener('storage', refresh);
-    toggle.addEventListener('change', function () {
-      DejaVuSettings.setSupporterPreviewEnabled(toggle.checked);
-      DejaVuSettings.setPasikIconPreferred(toggle.checked);
-      refresh();
-      overwolf.windows.obtainDeclaredWindow('overlay', function (result) {
-        if (!result.success || !result.window) return;
-        overwolf.windows.sendMessage(result.window.id, 'badge-icon-changed', {}, function () {});
-      });
-    });
     DejaVuHotkeys.watch(function (keys) {
       var label = DejaVuHotkeys.label(keys, 'toggle_overlay') || 'Not set';
       document.querySelectorAll('[data-badge-hotkey]').forEach(function (el) {

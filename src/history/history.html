@@ -387,7 +387,7 @@
       opacity: 0.65;
       min-height: 14px;
     }
-    #supporter-testing[hidden] { display: none; }
+    #supporter-testing[hidden], #supporter-login[hidden] { display: none; }
     .supporter-previews { display: flex; gap: 28px; margin: 12px 0; }
     .supporter-badge { display: inline-flex; align-items: center; gap: 8px; }
     .supporter-badge img[src="../../icons/pasik-icon.png"] { transform: scale(1.1); }
@@ -555,18 +555,23 @@
 
       <div class="modal-section">
         <h3>Support the developer</h3>
-        <div class="hint">A little thank-you for supporting DejaVu: a Pasik icon for your small overlay badge.</div>
+        <div class="hint">Support DejaVu and get a Pa&#353;&#237;k cat icon for your small overlay badge. Both amounts unlock the same icon. All player-history features remain free.</div>
         <div class="supporter-previews">
           <div><span class="supporter-badge"><img src="../../icons/IconMouseOver.png" alt="DejaVu"><span data-badge-hotkey>Alt+J</span></span><div class="hint">Regular</div></div>
           <div><span class="supporter-badge"><img src="../../icons/pasik-icon.png" alt="Pasik"><span data-badge-hotkey>Alt+J</span></span><div class="hint">Supporter</div></div>
         </div>
         <div id="supporter-status" class="hint" role="status" aria-live="polite"></div>
         <button id="supporter-login" hidden>Sign in to Overwolf</button>
-        <button id="supporter-buy" disabled>Support the developer</button>
-        <button id="supporter-refresh">Refresh purchases</button>
+        <div class="tier-row"><label for="supporter-amount">Choose your support amount</label></div>
+        <select id="supporter-amount" style="width: 100%; padding: 8px; margin-bottom: 8px; background: #221f2e; color: #eee; border: 1px solid #383349; border-radius: 4px;">
+          <option value="7784400">Small support — EUR 0.99 + tax</option>
+          <option value="7784396">Extra support — EUR 49.99 + tax</option>
+        </select>
+        <button id="supporter-buy" disabled>Continue to checkout</button>
+        <div class="hint">One-time purchase. Final price and any applicable tax are shown at checkout.</div>
+        <button id="supporter-refresh">Restore purchases</button>
         <div class="tier-row"><label><input type="checkbox" id="supporter-use-icon" disabled> Use Pasik icon</label></div>
-        <div id="supporter-testing" class="tier-row"><label><input type="checkbox" id="supporter-preview"> Preview supporter icon (testing)</label></div>
-        <div class="hint">Integration revision 3: Pasik +10%. Purchase setup is in progress; testing preview remains available until sales are enabled.</div>
+        <div class="hint">Purchase restoration is being investigated. A completed purchase may not unlock the icon yet. If you already purchased, please do not buy again.</div>
       </div>
       <div class="modal-section">
         <h3>Overlay position</h3>

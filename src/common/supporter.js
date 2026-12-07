@@ -6,6 +6,12 @@ var DejaVuSupporter = (function () {
   var listeners = [], revision = 0, started = false;
   var verifiedAt = 0;
   var GRACE_MS = 24 * 60 * 60 * 1000;
+  var pending = null, retryAt = 0;
+  var RETRY_KEY = 'dejavu-supporter-retry-at';
+  function retryDeadline() {
+    try { return Math.max(retryAt, Number(localStorage.getItem(RETRY_KEY)) || 0); }
+    catch (error) { return retryAt; }
+  }
 
   function configured() {
     return !!config.storeId && config.packageIds.length > 0;
@@ -13,6 +19,7 @@ var DejaVuSupporter = (function () {
   function notify() { listeners.forEach(function (fn) { fn(snapshot()); }); }
   function snapshot() {
     return { status: state.status, owned: state.owned, userId: state.userId,
+      retryAfterSeconds: Math.max(0, Math.ceil((retryDeadline() - Date.now()) / 1000)),
       canPurchase: configured() && config.salesEnabled && !!state.userId &&
         !state.owned && state.status === 'ready' };
   }
@@ -33,12 +40,32 @@ var DejaVuSupporter = (function () {
       if (!response.ok) {
         var error = new Error('request failed');
         error.unauthorized = response.status === 401 || response.status === 403;
+        if (response.status === 429) {
+          var retry = response.headers && response.headers.get('Retry-After');
+          var delay = Number(retry) * 1000;
+          if (retry && !Number.isFinite(delay)) delay = Date.parse(retry) - Date.now();
+          retryAt = Date.now() + Math.max(5 * 60 * 1000, Number.isFinite(delay) ? delay : 0);
+          try { localStorage.setItem(RETRY_KEY, String(retryAt)); } catch (ignored) {}
+          error.rateLimited = true;
+        }
         throw error;
       }
       return response.json();
     }).finally(function () { clearTimeout(timer); });
   }
   function refresh() {
+    if (pending) return pending;
+    if (configured() && Date.now() < retryDeadline()) {
+      state.status = 'rate-limited'; notify();
+      return Promise.resolve(snapshot());
+    }
+    var task = refreshNow();
+    pending = task;
+    task.then(function () { if (pending === task) pending = null; },
+      function () { if (pending === task) pending = null; });
+    return task;
+  }
+  function refreshNow() {
     var run = ++revision;
     if (!configured()) {
       state = { status: 'setup', owned: false, userId: null };
@@ -79,7 +106,7 @@ var DejaVuSupporter = (function () {
       if (run !== revision) return;
       // Grace is session-only and never survives an account change or explicit denial.
       if (error.unauthorized || Date.now() - verifiedAt > GRACE_MS) state.owned = false;
-      state.status = 'error';
+      state.status = error.rateLimited ? 'rate-limited' : 'error';
     }).then(function () {
       if (run === revision) notify();
       return snapshot();
@@ -91,7 +118,7 @@ var DejaVuSupporter = (function () {
     if (overwolf.profile && overwolf.profile.onLoginStateChanged) {
       overwolf.profile.onLoginStateChanged.addListener(function () {
         // Invalidate old requests and access before resolving the current account.
-        ++revision; verifiedAt = 0;
+        ++revision; verifiedAt = 0; pending = null;
         state = { status: 'checking', owned: false, userId: null };
         notify(); refresh();
       });
@@ -100,12 +127,16 @@ var DejaVuSupporter = (function () {
     setInterval(refresh, 5 * 60 * 1000);
     refresh();
   }
-  function checkout() {
+  function checkout(packageId) {
+    var selected = typeof packageId === 'undefined' ? config.packageIds[0] : packageId;
+    if (!config.packageIds.some(function (id) { return String(id) === String(selected); })) {
+      return Promise.resolve(false);
+    }
     // Recheck immediately before purchase to prevent stale-user checkout.
     return refresh().then(function (current) {
       if (!current.canPurchase) return false;
       var url = 'https://subscriptions-api.overwolf.com/checkout/' +
-        encodeURIComponent(config.storeId) + '/' + encodeURIComponent(config.packageIds[0]) +
+        encodeURIComponent(config.storeId) + '/' + encodeURIComponent(selected) +
         '?extensionId=' + encodeURIComponent(location.hostname) +
         '&userId=' + encodeURIComponent(current.userId);
       overwolf.utils.openUrlInDefaultBrowser(url);
