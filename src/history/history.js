@@ -47,21 +47,119 @@
     });
   }
 
-  function initSupporterPreview() {
+  // Themes panel: colour themes, the overlay badge, and the DejaVu+ plan.
+  // Free users can click a locked theme to preview it in this window; the
+  // preview is dropped when the panel closes unless DejaVu+ is active.
+  function initThemes() {
+    var backdrop = document.getElementById('themes-backdrop');
+    var grid = document.getElementById('theme-grid');
+    var themeStatus = document.getElementById('theme-status');
     var amount = document.getElementById('supporter-amount');
-    var useIcon = document.getElementById('supporter-use-icon');
     var buy = document.getElementById('supporter-buy');
+    var buyBlock = document.getElementById('plus-buy');
     var restore = document.getElementById('supporter-refresh');
+    var manage = document.getElementById('supporter-manage');
     var login = document.getElementById('supporter-login');
+    var previewing = null;
+
     function notifyOverlay(id) {
       overwolf.windows.obtainDeclaredWindow('overlay', function (result) {
         if (result.success && result.window) overwolf.windows.sendMessage(result.window.id, id, {}, function () {});
       });
     }
-    useIcon.addEventListener('change', function () {
-      DejaVuSettings.setPasikIconPreferred(useIcon.checked);
-      notifyOverlay('badge-icon-changed');
+    function hasAccess() { return DejaVuSupporter.hasAccess(); }
+    function applySaved() {
+      previewing = null;
+      DejaVuThemes.apply(DejaVuSettings.getEffectiveTheme());
+    }
+
+    var cards = DejaVuThemes.list.map(function (theme) {
+      var card = document.createElement('button');
+      card.className = 'theme-card';
+      card.setAttribute('data-theme-id', theme.id);
+      var swatch = document.createElement('div');
+      swatch.className = 'theme-swatch';
+      ['--bg', '--btn', '--border'].forEach(function (name) {
+        var s = document.createElement('span');
+        s.style.background = theme.vars[name];
+        swatch.appendChild(s);
+      });
+      var accent = document.createElement('span');
+      accent.style.background = 'rgb(' + theme.vars['--accent-rgb'] + ')';
+      swatch.appendChild(accent);
+      var name = document.createElement('span');
+      name.className = 'choice-name';
+      name.textContent = theme.name;
+      card.appendChild(swatch);
+      card.appendChild(name);
+      if (!theme.free) {
+        var lock = document.createElement('span');
+        lock.className = 'lock';
+        lock.textContent = '+';
+        lock.title = 'Included with DejaVu+';
+        card.appendChild(lock);
+      }
+      card.addEventListener('click', function () { chooseTheme(theme); });
+      grid.appendChild(card);
+      return card;
     });
+
+    function chooseTheme(theme) {
+      if (theme.free || hasAccess()) {
+        DejaVuSettings.setTheme(theme.id);
+        applySaved();
+        themeStatus.textContent = '';
+        notifyOverlay('theme-changed');
+        logDiag('theme -> ' + theme.id);
+      } else {
+        previewing = theme.id;
+        DejaVuThemes.apply(theme.id);
+        themeStatus.textContent = 'Previewing ' + theme.name + '. Get DejaVu+ above to keep it and use it in game.';
+      }
+      renderChoices();
+    }
+
+    function renderChoices() {
+      var access = hasAccess();
+      var shown = previewing || DejaVuSettings.getEffectiveTheme();
+      cards.forEach(function (card) {
+        var theme = DejaVuThemes.get(card.getAttribute('data-theme-id'));
+        card.classList.toggle('selected', theme.id === shown);
+        card.classList.toggle('unlocked', theme.free || access);
+      });
+      var badge = DejaVuSettings.getBadgeIcon();
+      document.querySelectorAll('.badge-choice').forEach(function (btn) {
+        var id = btn.getAttribute('data-badge');
+        btn.classList.toggle('selected', id === badge);
+        btn.classList.toggle('unlocked', id === 'default' || access);
+        btn.disabled = id === 'pasik' && !access;
+        btn.title = btn.disabled ? 'Included with DejaVu+' : '';
+      });
+    }
+
+    document.querySelectorAll('.badge-choice').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        DejaVuSettings.setPasikIconPreferred(btn.getAttribute('data-badge') === 'pasik');
+        notifyOverlay('badge-icon-changed');
+        renderChoices();
+      });
+    });
+
+    function open() {
+      backdrop.classList.remove('hidden');
+      themeStatus.textContent = '';
+      renderChoices();
+      DejaVuSupporter.refresh();
+    }
+    function close() {
+      backdrop.classList.add('hidden');
+      if (previewing) applySaved();
+      themeStatus.textContent = '';
+    }
+    document.getElementById('themes-btn').addEventListener('click', open);
+    document.getElementById('themes-close').addEventListener('click', close);
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) close(); });
+
     login.addEventListener('click', function () { overwolf.profile.openLoginDialog(); });
     buy.addEventListener('click', function () {
       buy.disabled = true;
@@ -70,36 +168,47 @@
         document.getElementById('supporter-status').textContent = 'Could not open checkout. Please try again.';
       }).finally(function () {
         buy.disabled = !DejaVuSupporter.snapshot().canPurchase;
-        amount.disabled = DejaVuSupporter.hasAccess();
+        amount.disabled = hasAccess();
       });
     });
     restore.addEventListener('click', function () {
       DejaVuSupporter.refresh();
       notifyOverlay('supporter-refresh');
     });
+    manage.addEventListener('click', function () {
+      overwolf.utils.openUrlInDefaultBrowser('https://portal.tebex.io/');
+    });
+
     DejaVuSupporter.watch(function (state) {
       var messages = {
-        setup: 'Supporter purchases are not configured yet.',
-        checking: 'Checking your purchases...',
-        login: 'Sign in to Overwolf to purchase or restore your supporter icon.',
-        ready: state.owned ? 'Thank you for supporting DejaVu! Your Pasik icon is unlocked.' : 'No supporter purchase found for this account.',
-        error: 'Could not verify purchases. Check your connection and try Restore purchases.',
-        'rate-limited': 'Purchase checks are temporarily limited. Wait ' + state.retryAfterSeconds + ' seconds, then refresh purchases.'
+        setup: 'DejaVu+ is not available yet.',
+        checking: 'Checking your subscription...',
+        login: 'Sign in to Overwolf to get DejaVu+ or check your subscription.',
+        ready: state.owned ? 'DejaVu+ is active. Everything below is unlocked.' : 'Get DejaVu+ to unlock all of this.',
+        error: 'Could not check your subscription. Check your connection and try again.',
+        'rate-limited': 'Subscription checks are temporarily limited. Wait ' + state.retryAfterSeconds + ' seconds, then try again.'
       };
       document.getElementById('supporter-status').textContent = messages[state.status];
       buy.disabled = !state.canPurchase;
+      buyBlock.classList.toggle('hidden', state.owned);
+      manage.classList.toggle('hidden', !state.owned);
       restore.disabled = state.status === 'checking' || state.status === 'setup';
       login.hidden = state.status !== 'login';
-      useIcon.disabled = !DejaVuSupporter.hasAccess();
-      useIcon.checked = DejaVuSettings.isPasikIconPreferred();
+      document.getElementById('plus-btn-label').textContent = state.owned ? 'DejaVu+ ✓' : 'DejaVu+';
       amount.disabled = state.owned || state.status === 'checking';
+      // Access can arrive after the window opened, or lapse: re-resolve the
+      // saved theme unless the user is mid-preview.
+      if (!previewing) applySaved();
+      else if (hasAccess()) { DejaVuSettings.setTheme(previewing); applySaved(); notifyOverlay('theme-changed'); }
+      renderChoices();
     });
+
+    applySaved();
     DejaVuSupporter.start();
-    function refresh() {
-      useIcon.checked = DejaVuSettings.isPasikIconPreferred();
-    }
-    refresh();
-    window.addEventListener('storage', refresh);
+    window.addEventListener('storage', function (e) {
+      if (e.key === DejaVuSettings.KEY_THEME && !previewing) applySaved();
+      renderChoices();
+    });
     DejaVuHotkeys.watch(function (keys) {
       var label = DejaVuHotkeys.label(keys, 'toggle_overlay') || 'Not set';
       document.querySelectorAll('[data-badge-hotkey]').forEach(function (el) {
@@ -214,7 +323,7 @@
       logDiag('overlay positions reset');
     });
 
-    initSupporterPreview();
+    initThemes();
     initModeFilter();
     initTierPicker();
     initOverlayTogglePicker();

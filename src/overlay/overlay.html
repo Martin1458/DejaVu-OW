@@ -3,6 +3,13 @@
   <meta charset="utf-8">
   <title>DejaVu - OW (overlay)</title>
   <style>
+    :root {
+      --panel-rgb: 12, 13, 20;
+      --accent-rgb: 255, 196, 77;
+      --accent-text: #ffd27a;
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --title-color: #f4f4f6;
+    }
     html, body {
       margin: 0;
       padding: 0;
@@ -28,8 +35,8 @@
       display: flex;
       flex-direction: column;
       padding: 14px;
-      background: rgba(12, 13, 20, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(var(--panel-rgb), 0.92);
+      border: 1px solid var(--panel-border);
       border-radius: 8px;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
       color: #f4f4f6;
@@ -47,6 +54,7 @@
       margin-bottom: 6px;
     }
     #title {
+      color: var(--title-color);
       font-weight: 700;
       opacity: 0.9;
       letter-spacing: 0.5px;
@@ -288,14 +296,14 @@
     .tag-chip {
       padding: 0 5px;
       border-radius: 3px;
-      background: rgba(255, 196, 77, 0.18);
-      color: #ffd27a;
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent-text);
       font-size: 10px;
       font-weight: 600;
       line-height: 15px;
     }
     .note-text {
-      color: #ffd27a;
+      color: var(--accent-text);
       font-style: italic;
     }
     .kd-num {
@@ -402,6 +410,7 @@
     <div id="footnote">DejaVu counts this match, so 1 means your first time together. K/D columns are <span class="kd-num kd-you">your kills</span>/<span class="kd-num kd-them">your deaths</span>. Choose what shows here in Settings (<span id="history-key">Alt+H</span>).</div>
   </div>
   <script src="../common/hotkeys.js"></script>
+  <script src="../common/themes.js"></script>
   <script src="../common/supporter-config.js"></script>
   <script src="../common/supporter.js"></script>
   <script src="../background/settings.js"></script>

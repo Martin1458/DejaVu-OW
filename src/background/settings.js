@@ -70,6 +70,23 @@ var DejaVuSettings = (function () {
     var access = service && service.hasAccess();
     return (preview || access) && isPasikIconPreferred() ? 'pasik' : 'default';
   }
+  // Colour theme (see src/common/themes.js). The saved choice survives a lapsed
+  // subscription; getEffectiveTheme falls back to the default until access is
+  // verified again.
+  var KEY_THEME = 'dejavu.theme';
+  function getTheme() {
+    try { return localStorage.getItem(KEY_THEME) || 'default'; }
+    catch (e) { return 'default'; }
+  }
+  function setTheme(id) {
+    try { localStorage.setItem(KEY_THEME, String(id)); }
+    catch (e) { console.warn('[DejaVuSettings] theme write failed', e); }
+  }
+  function getEffectiveTheme() {
+    if (typeof DejaVuThemes === 'undefined') return 'default';
+    var service = typeof DejaVuSupporter !== 'undefined' ? DejaVuSupporter : null;
+    return DejaVuThemes.effective(getTheme(), !!(service && service.hasAccess()));
+  }
   function getDetailLevel() {
     var value = null;
     try {
@@ -254,6 +271,10 @@ var DejaVuSettings = (function () {
     isPasikIconPreferred: isPasikIconPreferred,
     setPasikIconPreferred: setPasikIconPreferred,
     getBadgeIcon: getBadgeIcon,
+    KEY_THEME: KEY_THEME,
+    getTheme: getTheme,
+    setTheme: setTheme,
+    getEffectiveTheme: getEffectiveTheme,
     VALID_LEVELS: VALID_LEVELS,
     OVERLAY_TOGGLE_KEYS: Object.keys(OVERLAY_TOGGLE_KEYS),
     getExcludedModes: getExcludedModes,

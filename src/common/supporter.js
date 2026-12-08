@@ -13,6 +13,18 @@ var DejaVuSupporter = (function () {
     catch (error) { return retryAt; }
   }
 
+  // Diagnostics for the unverified one-time-purchase ownership path. Never log the
+  // session token. The overlay loads this file without file-logger.js, so its lines
+  // reach only the console; History writes them to history.txt.
+  function logDiag(line) {
+    console.log('[supporter] ' + line);
+    try { if (window.DejaVuFileLog) DejaVuFileLog.log('[supporter] ' + line); } catch (ignored) {}
+  }
+  function clip(text) {
+    text = String(text);
+    return text.length > 4000 ? text.slice(0, 4000) + '…(+' + (text.length - 4000) + ' chars)' : text;
+  }
+
   function configured() {
     return !!config.storeId && config.packageIds.length > 0;
   }
@@ -37,8 +49,14 @@ var DejaVuSupporter = (function () {
       headers: { Authorization: 'Bearer ' + token }, signal: controller.signal,
       cache: 'no-store'
     }).then(function (response) {
+      return response.text().then(function (body) {
+        logDiag('GET ' + path + ' -> HTTP ' + response.status + ' body=' + clip(body));
+        return { response: response, body: body };
+      });
+    }).then(function (result) {
+      var response = result.response;
       if (!response.ok) {
-        var error = new Error('request failed');
+        var error = new Error('request failed: HTTP ' + response.status);
         error.unauthorized = response.status === 401 || response.status === 403;
         if (response.status === 429) {
           var retry = response.headers && response.headers.get('Retry-After');
@@ -50,12 +68,13 @@ var DejaVuSupporter = (function () {
         }
         throw error;
       }
-      return response.json();
+      return JSON.parse(result.body);
     }).finally(function () { clearTimeout(timer); });
   }
   function refresh() {
     if (pending) return pending;
     if (configured() && Date.now() < retryDeadline()) {
+      logDiag('refresh skipped: rate-limited until ' + new Date(retryDeadline()).toISOString());
       state.status = 'rate-limited'; notify();
       return Promise.resolve(snapshot());
     }
@@ -73,8 +92,13 @@ var DejaVuSupporter = (function () {
       return Promise.resolve(snapshot());
     }
     state.status = 'checking'; notify();
+    logDiag('refresh #' + run + ' start: storeId=' + config.storeId + ' packageIds=' +
+      JSON.stringify(config.packageIds) + ' extensionId=' + location.hostname +
+      ' salesEnabled=' + config.salesEnabled);
     return call(function (done) { overwolf.profile.getCurrentUser(done); }).then(function (user) {
-      if (run !== revision) return;
+      if (run !== revision) { logDiag('refresh #' + run + ' superseded after getCurrentUser'); return; }
+      logDiag('getCurrentUser: success=' + (user && user.success) + ' uuid=' + (user && user.uuid) +
+        ' username=' + (user && user.username) + ' userId=' + (user && user.userId));
       if (!user || !user.success || !user.uuid) {
         verifiedAt = 0;
         state = { status: 'login', owned: false, userId: null };
@@ -84,25 +108,38 @@ var DejaVuSupporter = (function () {
       state.userId = user.uuid;
       return call(function (done) { overwolf.profile.generateUserSessionToken(done); }).then(function (auth) {
         if (run !== revision) return;
+        logDiag('generateUserSessionToken: success=' + (auth && auth.success) +
+          ' hasToken=' + !!(auth && auth.token) + (auth && auth.error ? ' error=' + auth.error : ''));
         if (!auth || !auth.success || !auth.token) throw new Error('authentication unavailable');
         var extensionId = location.hostname;
         return request('/subscriptions/' + encodeURIComponent(config.storeId) +
           '?extensionId=' + encodeURIComponent(extensionId), auth.token);
       }).then(function (rows) {
         if (run !== revision) return;
-        if (!Array.isArray(rows)) throw new Error('unexpected ownership response');
+        if (!Array.isArray(rows)) throw new Error('unexpected ownership response: not an array');
+        logDiag('ownership response: ' + rows.length + ' row(s)');
         if (rows.some(function (row) {
           return !row || typeof row.packageId === 'undefined' || typeof row.state !== 'string';
-        })) throw new Error('unexpected ownership response');
-        state.owned = rows.some(function (row) {
-          return row.userId === user.uuid && config.packageIds.some(function (id) {
+        })) throw new Error('unexpected ownership response: row missing packageId or string state');
+        state.owned = rows.some(function (row, i) {
+          var userOk = row.userId === user.uuid;
+          var packageOk = config.packageIds.some(function (id) {
             return String(id) === String(row.packageId);
-          }) && (row.state === 'ACTIVE' || row.state === 'PENDING_CANCELLATION');
+          });
+          var stateOk = row.state === 'ACTIVE' || row.state === 'PENDING_CANCELLATION';
+          logDiag('row ' + i + ': userId=' + row.userId + ' (match=' + userOk + ') packageId=' +
+            row.packageId + ' (match=' + packageOk + ') state=' + row.state + ' (match=' + stateOk + ')');
+          return userOk && packageOk && stateOk;
         });
+        logDiag('ownership result: owned=' + state.owned);
         verifiedAt = Date.now();
         state.status = 'ready';
       });
     }).catch(function (error) {
+      logDiag('refresh #' + run + ' failed: ' + (error && error.message) +
+        (error && error.unauthorized ? ' (unauthorized)' : '') +
+        (error && error.rateLimited ? ' (rate-limited)' : '') +
+        (run !== revision ? ' (superseded)' : ''));
       if (run !== revision) return;
       // Grace is session-only and never survives an account change or explicit denial.
       if (error.unauthorized || Date.now() - verifiedAt > GRACE_MS) state.owned = false;
@@ -134,6 +171,8 @@ var DejaVuSupporter = (function () {
     }
     // Recheck immediately before purchase to prevent stale-user checkout.
     return refresh().then(function (current) {
+      logDiag('checkout package=' + selected + ' canPurchase=' + current.canPurchase +
+        ' status=' + current.status + ' owned=' + current.owned);
       if (!current.canPurchase) return false;
       var url = 'https://subscriptions-api.overwolf.com/checkout/' +
         encodeURIComponent(config.storeId) + '/' + encodeURIComponent(selected) +

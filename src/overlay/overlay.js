@@ -36,10 +36,10 @@
     // Read once up front so the cursor is right before the first display-mode
     // message arrives; settings.js shares localStorage across every window.
     setMovable(DejaVuSettings.isOverlayMovable());
-    DejaVuSupporter.watch(applyBadgeIcon);
+    DejaVuSupporter.watch(applyAppearance);
     DejaVuSupporter.start();
-    applyBadgeIcon();
-    window.addEventListener('storage', applyBadgeIcon);
+    applyAppearance();
+    window.addEventListener('storage', applyAppearance);
     initDragging();
     overwolf.windows.onMessageReceived.addListener(handleMessage);
     applyLiveHotkeys();
@@ -67,6 +67,14 @@
     });
   }
 
+  // Theme and badge both depend on DejaVu+ access, so they are re-resolved
+  // together whenever access or the saved choice changes.
+  function applyAppearance() {
+    DejaVuThemes.apply(DejaVuSettings.getEffectiveTheme());
+    document.getElementById('title').textContent = DejaVuSupporter.hasAccess() ? 'DejaVu+' : 'DejaVu';
+    applyBadgeIcon();
+  }
+
   function applyBadgeIcon() {
     var logo = document.getElementById('collapsed-logo');
     var pasik = DejaVuSettings.getBadgeIcon() === 'pasik';
@@ -78,12 +86,12 @@
       logo.alt = 'DejaVu';
       logo.src = '../../icons/IconMouseOver.png';
     };
-    logo.alt = pasik ? 'DejaVu supporter: Pasik' : 'DejaVu';
+    logo.alt = pasik ? 'DejaVu: Pasik' : 'DejaVu';
     logo.src = source;
   }
 
   function handleMessage(message) {
-    if (message.id === 'badge-icon-changed') applyBadgeIcon();
+    if (message.id === 'badge-icon-changed' || message.id === 'theme-changed') applyAppearance();
     if (message.id === 'supporter-refresh') DejaVuSupporter.refresh();
     if (message.id === 'players-update') {
       columns = message.content.columns || ALL_COLUMNS;

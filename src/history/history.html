@@ -5,13 +5,28 @@
   <style>
     :root {
       color-scheme: dark;
+      --bg: #17151f;
+      --surface: #1e1b28;
+      --sidebar: #1b1826;
+      --input: #221f2e;
+      --border: #383349;
+      --border-soft: #2a2636;
+      --row-line: #241f30;
+      --row-hover: #201c2b;
+      --btn: #2a2540;
+      --btn-border: #3b3454;
+      --btn-hover: #352e50;
+      --icon-hover: #2c2840;
+      --accent-rgb: 255, 196, 77;
+      --accent-text: #ffd27a;
+      --text: #eee;
     }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background: #17151f;
-      color: #eee;
+      background: var(--bg);
+      color: var(--text);
       font-family: "Segoe UI", Arial, sans-serif;
       font-size: 13px;
     }
@@ -43,17 +58,17 @@
       height: 30px;
       padding: 0;
       margin: 0;
-      background: #221f2e;
-      border: 1px solid #383349;
+      background: var(--input);
+      border: 1px solid var(--border);
       border-radius: 4px;
-      color: #eee;
+      color: var(--text);
       font-size: 15px;
       line-height: 28px;
       text-align: center;
       cursor: pointer;
     }
     .icon-btn:hover {
-      background: #2c2840;
+      background: var(--icon-hover);
     }
     #search {
       width: 100%;
@@ -61,16 +76,16 @@
       box-sizing: border-box;
       padding: 6px 8px;
       margin-bottom: 12px;
-      background: #221f2e;
-      border: 1px solid #383349;
+      background: var(--input);
+      border: 1px solid var(--border);
       border-radius: 4px;
-      color: #eee;
+      color: var(--text);
       font-size: 13px;
     }
     #table-wrap {
       flex: 1;
       overflow: auto;
-      border: 1px solid #2a2636;
+      border: 1px solid var(--border-soft);
       border-radius: 6px;
     }
     table {
@@ -80,7 +95,7 @@
     thead th {
       position: sticky;
       top: 0;
-      background: #1e1b28;
+      background: var(--surface);
       text-align: left;
       padding: 8px 10px;
       font-size: 11px;
@@ -100,11 +115,11 @@
     }
     tbody td {
       padding: 7px 10px;
-      border-top: 1px solid #241f30;
+      border-top: 1px solid var(--row-line);
       white-space: nowrap;
     }
     tbody tr:hover {
-      background: #201c2b;
+      background: var(--row-hover);
     }
     .tag {
       opacity: 0.55;
@@ -117,9 +132,9 @@
       gap: 8px;
       margin-bottom: 10px;
       padding: 10px 12px;
-      border: 1px solid rgba(255, 196, 77, 0.45);
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
       border-radius: 6px;
-      background: rgba(255, 196, 77, 0.1);
+      background: rgba(var(--accent-rgb), 0.1);
       font-size: 12px;
     }
     #restore-text {
@@ -133,8 +148,8 @@
     #sidebar {
       width: 240px;
       flex-shrink: 0;
-      background: #1b1826;
-      border-left: 1px solid #2a2636;
+      background: var(--sidebar);
+      border-left: 1px solid var(--border-soft);
       padding: 16px;
       box-sizing: border-box;
       overflow-y: auto;
@@ -171,15 +186,15 @@
       box-sizing: border-box;
       padding: 7px 10px;
       margin-bottom: 8px;
-      background: #2a2540;
-      border: 1px solid #3b3454;
+      background: var(--btn);
+      border: 1px solid var(--btn-border);
       border-radius: 4px;
-      color: #eee;
+      color: var(--text);
       font-size: 12px;
       cursor: pointer;
     }
     button:hover {
-      background: #352e50;
+      background: var(--btn-hover);
     }
     button.danger {
       background: #3a2028;
@@ -236,8 +251,8 @@
       width: 420px;
       max-height: 80vh;
       overflow-y: auto;
-      background: #1e1b28;
-      border: 1px solid #2a2636;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
       border-radius: 8px;
       padding: 16px;
       box-sizing: border-box;
@@ -264,8 +279,8 @@
       width: 360px;
       max-height: 80vh;
       overflow-y: auto;
-      background: #1e1b28;
-      border: 1px solid #2a2636;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
       border-radius: 8px;
       padding: 16px;
       box-sizing: border-box;
@@ -315,10 +330,10 @@
     #modal-notes {
       width: 100%;
       box-sizing: border-box;
-      background: #221f2e;
-      border: 1px solid #383349;
+      background: var(--input);
+      border: 1px solid var(--border);
       border-radius: 4px;
-      color: #eee;
+      color: var(--text);
       font-family: inherit;
       font-size: 12px;
       padding: 6px 8px;
@@ -327,10 +342,10 @@
     #modal-tags {
       width: 100%;
       box-sizing: border-box;
-      background: #221f2e;
-      border: 1px solid #383349;
+      background: var(--input);
+      border: 1px solid var(--border);
       border-radius: 4px;
-      color: #eee;
+      color: var(--text);
       font-family: inherit;
       font-size: 12px;
       padding: 6px 8px;
@@ -387,8 +402,106 @@
       opacity: 0.65;
       min-height: 14px;
     }
-    #supporter-testing[hidden], #supporter-login[hidden] { display: none; }
-    .supporter-previews { display: flex; gap: 28px; margin: 12px 0; }
+    #supporter-login[hidden] { display: none; }
+    #header-actions { display: flex; gap: 6px; }
+    .icon-btn.text-btn { width: auto; padding: 0 12px; font-size: 12px; }
+    #themes-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    #themes-modal {
+      width: 500px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+    .plus-btn {
+      color: var(--accent-text);
+      font-weight: 700;
+      border-color: rgba(var(--accent-rgb), 0.6);
+      background: rgba(var(--accent-rgb), 0.12);
+    }
+    .plus-btn:hover { background: rgba(var(--accent-rgb), 0.22); }
+    .plus-title span, .plus-mark { color: var(--accent-text); }
+    #plus-hero {
+      margin-bottom: 16px;
+      padding: 12px;
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
+      border-radius: 6px;
+      background: rgba(var(--accent-rgb), 0.07);
+    }
+    .plus-perks { margin: 0 0 8px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+    .plus-perks strong { color: var(--accent-text); }
+    .plus-status { font-size: 12px; margin-bottom: 8px; }
+    .plus-secondary { display: flex; gap: 8px; }
+    .plus-secondary button { margin-bottom: 0; font-size: 11px; padding: 5px 8px; }
+    #theme-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .theme-card { position: relative; }
+    .theme-card .lock { position: absolute; top: 4px; right: 4px; }
+    .theme-card, .badge-choice {
+      margin: 0;
+      padding: 8px;
+      text-align: left;
+      background: var(--input);
+      border: 1px solid var(--border);
+    }
+    .theme-card:hover, .badge-choice:hover { background: var(--btn-hover); }
+    .theme-card.selected, .badge-choice.selected {
+      border-color: rgb(var(--accent-rgb));
+      box-shadow: 0 0 0 1px rgb(var(--accent-rgb));
+    }
+    .theme-swatch {
+      display: flex;
+      height: 28px;
+      margin-bottom: 6px;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .theme-swatch span { flex: 1; }
+    .choice-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+    .lock {
+      padding: 0 5px;
+      border-radius: 3px;
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent-text);
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 15px;
+      letter-spacing: 0.3px;
+    }
+    .unlocked .lock { display: none; }
+    .badge-choices { display: flex; gap: 8px; }
+    .badge-choice { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    #supporter-amount {
+      width: 100%;
+      padding: 7px 8px;
+      margin-bottom: 8px;
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    button.primary {
+      background: rgba(var(--accent-rgb), 0.22);
+      border-color: rgba(var(--accent-rgb), 0.6);
+      font-weight: 600;
+    }
+    button.primary:hover { background: rgba(var(--accent-rgb), 0.32); }
+    button:disabled { opacity: 0.5; cursor: default; }
     .supporter-badge { display: inline-flex; align-items: center; gap: 8px; }
     .supporter-badge img[src="../../icons/pasik-icon.png"] { transform: scale(1.1); }
     .supporter-badge img { width: 22px; height: 22px; object-fit: contain; }
@@ -399,7 +512,10 @@
     <div id="main">
       <div id="main-header">
         <h1>Known players</h1>
-        <button id="settings-gear-btn" class="icon-btn" title="Settings" aria-label="Settings">&#9881;</button>
+        <div id="header-actions">
+          <button id="themes-btn" class="icon-btn text-btn plus-btn" title="DejaVu+ themes and badge"><span id="plus-btn-label">DejaVu+</span></button>
+          <button id="settings-gear-btn" class="icon-btn" title="Settings" aria-label="Settings">&#9881;</button>
+        </div>
       </div>
       <div id="restore-offer" class="hidden">
         <div id="restore-text"></div>
@@ -554,26 +670,6 @@
       </div>
 
       <div class="modal-section">
-        <h3>Support the developer</h3>
-        <div class="hint">Support DejaVu and get a Pa&#353;&#237;k cat icon for your small overlay badge. Both amounts unlock the same icon. All player-history features remain free.</div>
-        <div class="supporter-previews">
-          <div><span class="supporter-badge"><img src="../../icons/IconMouseOver.png" alt="DejaVu"><span data-badge-hotkey>Alt+J</span></span><div class="hint">Regular</div></div>
-          <div><span class="supporter-badge"><img src="../../icons/pasik-icon.png" alt="Pasik"><span data-badge-hotkey>Alt+J</span></span><div class="hint">Supporter</div></div>
-        </div>
-        <div id="supporter-status" class="hint" role="status" aria-live="polite"></div>
-        <button id="supporter-login" hidden>Sign in to Overwolf</button>
-        <div class="tier-row"><label for="supporter-amount">Choose your support amount</label></div>
-        <select id="supporter-amount" style="width: 100%; padding: 8px; margin-bottom: 8px; background: #221f2e; color: #eee; border: 1px solid #383349; border-radius: 4px;">
-          <option value="7784400">Small support — EUR 0.99 + tax</option>
-          <option value="7784396">Extra support — EUR 49.99 + tax</option>
-        </select>
-        <button id="supporter-buy" disabled>Continue to checkout</button>
-        <div class="hint">One-time purchase. Final price and any applicable tax are shown at checkout.</div>
-        <button id="supporter-refresh">Restore purchases</button>
-        <div class="tier-row"><label><input type="checkbox" id="supporter-use-icon" disabled> Use Pasik icon</label></div>
-        <div class="hint">Purchase restoration is being investigated. A completed purchase may not unlock the icon yet. If you already purchased, please do not buy again.</div>
-      </div>
-      <div class="modal-section">
         <h3>Overlay position</h3>
         <div class="tier-row">
           <label><input type="checkbox" id="overlay-movable"> Let me drag the overlay in game</label>
@@ -598,7 +694,54 @@
       </div>
     </div>
   </div>
+  <div id="themes-backdrop" class="hidden">
+    <div id="themes-modal">
+      <div class="settings-modal-header">
+        <div class="settings-modal-title plus-title">DejaVu<span>+</span></div>
+        <button id="themes-close" class="modal-close-btn">&times;</button>
+      </div>
+
+      <div id="plus-hero">
+        <ul class="plus-perks">
+          <li><strong>9 extra colour themes</strong> for this window and the in-game overlay, including high-contrast Neon, Synthwave, Volt and Contrast</li>
+          <li><strong>Pa&#353;&#237;k badge</strong> for the collapsed overlay</li>
+          <li><strong>DejaVu+ title</strong> on your in-game overlay</li>
+        </ul>
+        <div class="hint" style="margin-top: 0; margin-bottom: 10px;">Tracking, history, notes and the overlay itself stay free for everyone.</div>
+        <div id="supporter-status" class="plus-status" role="status" aria-live="polite"></div>
+        <button id="supporter-login" hidden>Sign in to Overwolf</button>
+        <div id="plus-buy">
+          <select id="supporter-amount">
+            <option value="7784400">Monthly — EUR 0.99 / month + tax</option>
+            <option value="7784396">Yearly — EUR 49.99 / year + tax</option>
+          </select>
+          <button id="supporter-buy" class="primary" disabled>Get DejaVu+</button>
+          <div class="hint" style="margin-top: -2px; margin-bottom: 8px;">Renews automatically until you cancel. Final price and any tax are shown at checkout.</div>
+        </div>
+        <div class="plus-secondary">
+          <button id="supporter-refresh">Check my subscription</button>
+          <button id="supporter-manage">Manage or cancel</button>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h3>Colour theme</h3>
+        <div id="theme-grid"></div>
+        <div id="theme-status" class="hint" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="modal-section">
+        <h3>Overlay badge</h3>
+        <div class="badge-choices">
+          <button class="badge-choice" data-badge="default"><span class="supporter-badge"><img src="../../icons/IconMouseOver.png" alt=""><span data-badge-hotkey>Alt+J</span></span><span class="choice-name">DejaVu</span></button>
+          <button class="badge-choice" data-badge="pasik"><span class="supporter-badge"><img src="../../icons/pasik-icon.png" alt=""><span data-badge-hotkey>Alt+J</span></span><span class="choice-name">Pa&#353;&#237;k <span class="lock" aria-label="DejaVu+">DejaVu+</span></span></button>
+        </div>
+        <div class="hint">The small badge shown in game while the overlay is collapsed.</div>
+      </div>
+    </div>
+  </div>
   <script src="../common/hotkeys.js"></script>
+  <script src="../common/themes.js"></script>
   <script src="../background/window-utils.js"></script>
   <script src="../background/file-logger.js"></script>
   <script src="../common/game-modes.js"></script>
