@@ -127,5 +127,33 @@ function enc(start, opts = {}) {
   check('empty role', [by.DAMAGE.matches, by.DAMAGE.winRate], [0, null]);
 }
 
+// --- groups (DejaVu+) ---
+{
+  const g1 = enc(T0, { result: 'victory' });
+  const g2 = enc(T0 + 20 * MIN, { result: 'victory' });
+  const g3 = enc(T0 + 40 * MIN, { result: 'defeat' });
+  const g4 = enc(T0 + 60 * MIN, { result: 'defeat' });            // QP lobby carried over from g3
+  const g5 = enc(T0 + 5 * HOUR, { result: 'victory' });           // new session
+  const P = (e, tag, mate) => ({ encounter_id: e.encounter_id, battlenet_tag: tag, was_teammate: mate });
+  const parts = I.indexParticipants([
+    P(g1, 'Duo#1', true), P(g1, 'Rand#1', true), P(g1, 'En#1', false),
+    P(g2, 'Duo#1', true), P(g2, 'Tri#1', true), P(g2, 'En#2', false),
+    P(g3, 'Duo#1', true), P(g3, 'Tri#1', true), P(g3, 'En#3', false), P(g3, 'En#4', false),
+    P(g4, 'Rand#9', true), P(g4, 'Tri#1', true), P(g4, 'En#3', false), P(g4, 'En#4', false),
+    P(g5, 'Duo#1', true)
+  ]);
+  const groups = I.detectGroups([g1, g2, g3, g4, g5], parts);
+  check('duo found across consecutive matches', groups[g1.encounter_id], ['Duo#1']);
+  check('trio when two partners repeat', (groups[g2.encounter_id] || []).slice().sort(), ['Duo#1', 'Tri#1']);
+  check('carried-over lobby is not a group', groups[g4.encounter_id], undefined);
+  check('new session does not link', groups[g5.encounter_id], undefined);
+  check('teammate seen once is not a partner', JSON.stringify(groups).includes('Rand#'), false);
+  const gs = I.groupStats([g1, g2, g3, g4, g5], groups);
+  const size = {}; gs.sizes.forEach(s => { size[s.id] = [s.matches, s.wins]; });
+  check('matches by group size', size, { solo: [2, 1], duo: [1, 1], trio: [2, 1], stack: [0, 0] });
+  check('partners need 2+ matches', gs.partners.map(p => [p.tag, p.matches, p.wins]), [['Duo#1', 3, 2], ['Tri#1', 2, 1]]);
+  check('exact groups', gs.groups.map(g => [g.members, g.matches]), [[['Duo#1', 'Tri#1'], 2]]);
+}
+
 console.log(failed ? '\n' + failed + ' failed' : '\nall passed');
 process.exit(failed ? 1 : 0);

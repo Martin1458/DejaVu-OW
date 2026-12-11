@@ -141,6 +141,80 @@ var DejaVuInsights = (function () {
     };
   }
 
+  // ---- groups (DejaVu+) ----
+  // Overwolf doesn't say who is in your party, so groups are inferred: a
+  // teammate who is on your team again in your next match (same session)
+  // queued with you for both. Quick Play can keep a whole lobby together
+  // between matches; when 2+ players from the other side also carry over, the
+  // pair is skipped. A group that played only one match together goes unseen.
+  var CARRIED_LOBBY_MIN = 2;
+  var GROUP_SIZES = [
+    { id: 'solo', label: 'Solo', min: 0, max: 0 },
+    { id: 'duo', label: 'Duo', min: 1, max: 1 },
+    { id: 'trio', label: 'Trio', min: 2, max: 2 },
+    { id: 'stack', label: '4–5 stack', min: 3, max: 99 }
+  ];
+
+  // encounter_id -> array of tags you queued with in that match
+  function detectGroups(encounters, participantsByEnc) {
+    var sorted = encounters.slice().sort(function (a, b) { return a.timestamp - b.timestamp; });
+    var groups = {};
+    function add(encId, tag) {
+      var g = groups[encId] = groups[encId] || [];
+      if (g.indexOf(tag) === -1) g.push(tag);
+    }
+    for (var i = 1; i < sorted.length; i++) {
+      var a = sorted[i - 1], b = sorted[i];
+      if (b.timestamp - endOf(a) > SESSION_GAP_MS) continue;
+      var before = {};
+      (participantsByEnc[a.encounter_id] || []).forEach(function (p) { before[p.battlenet_tag] = p; });
+      var mates = [], others = 0;
+      (participantsByEnc[b.encounter_id] || []).forEach(function (p) {
+        var q = before[p.battlenet_tag];
+        if (!q) return;
+        if (p.was_teammate === true && q.was_teammate === true) mates.push(p.battlenet_tag);
+        else others++;
+      });
+      if (others >= CARRIED_LOBBY_MIN) continue;
+      mates.forEach(function (tag) { add(a.encounter_id, tag); add(b.encounter_id, tag); });
+    }
+    return groups;
+  }
+
+  // Record by group size, per partner (2+ matches) and per exact group (2+
+  // matches, 2+ partners), over the given matches.
+  function groupStats(matches, groupsByEnc) {
+    var bySize = {}, partners = {}, combos = {};
+    GROUP_SIZES.forEach(function (g) { bySize[g.id] = []; });
+    matches.forEach(function (enc) {
+      var mates = (groupsByEnc[enc.encounter_id] || []).slice().sort();
+      var size = GROUP_SIZES.filter(function (g) { return mates.length >= g.min && mates.length <= g.max; })[0];
+      bySize[size.id].push(enc);
+      mates.forEach(function (tag) { (partners[tag] = partners[tag] || []).push(enc); });
+      if (mates.length >= 2) {
+        var key = mates.join('|');
+        (combos[key] = combos[key] || { members: mates, matches: [] }).matches.push(enc);
+      }
+    });
+    function ranked(list) {
+      return list.filter(function (r) { return r.matches >= TEAMMATE_MIN_MATCHES; })
+        .sort(function (x, y) { return (y.matches - x.matches) || ((y.winRate || 0) - (x.winRate || 0)); });
+    }
+    return {
+      sizes: GROUP_SIZES.map(function (g) {
+        var t = tally(bySize[g.id]);
+        t.id = g.id; t.label = g.label;
+        return t;
+      }),
+      partners: ranked(Object.keys(partners).map(function (tag) {
+        var t = tally(partners[tag]); t.tag = tag; return t;
+      })),
+      groups: ranked(Object.keys(combos).map(function (key) {
+        var t = tally(combos[key].matches); t.members = combos[key].members; return t;
+      }))
+    };
+  }
+
   // Stats for one session's matches: record, your heroes and K/D (from 0.5.0
   // matches only), distinct players seen, and best/worst teammates.
   function sessionStats(matches, participantsByEnc) {
@@ -235,6 +309,9 @@ var DejaVuInsights = (function () {
     tally: tally,
     ROLES: ROLES,
     roleStats: roleStats,
+    GROUP_SIZES: GROUP_SIZES,
+    detectGroups: detectGroups,
+    groupStats: groupStats,
     teammates: teammates,
     sessionStats: sessionStats,
     sessionsFor: sessionsFor,

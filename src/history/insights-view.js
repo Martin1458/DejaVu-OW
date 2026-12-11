@@ -113,6 +113,7 @@ var DejaVuInsightsView = (function () {
       byEnc: DejaVuInsights.indexParticipants(matchData.participants),
       players: players
     };
+    data.groups = DejaVuInsights.detectGroups(data.encounters, data.byEnc);
     renderAll();
   }
 
@@ -144,11 +145,13 @@ var DejaVuInsightsView = (function () {
     var sessions = currentSessions();
     lastSessions = sessions;
     $('role-stats').textContent = '';
+    $('group-stats').textContent = '';
     if (!data.encounters.length) { graph.textContent = ''; emptyNote(list, NO_DATA); return; }
     if (!sessions.length) { graph.textContent = ''; emptyNote(list, 'No ' + DejaVuInsights.groupLabel(state.group) + ' sessions in this time range.'); return; }
     renderRecap(recap, sessions[0]);
     renderGraph(graph, sessions.slice().reverse());
     renderRoles();
+    renderGroups();
     shownSessions = {};
     sessions.forEach(function (s) { shownSessions[s.id] = s; list.appendChild(sessionRow(s)); });
   }
@@ -271,16 +274,95 @@ var DejaVuInsightsView = (function () {
     });
     box.appendChild(grid);
     if (!access) {
-      var pitch = el('div', 'role-pitch');
-      pitch.appendChild(el('span', null, 'See your win rate, K/D and heroes as Tank, Damage and Support. '));
-      var get = el('button', 'link-btn', 'Get DejaVu+ ›');
-      get.addEventListener('click', function () { if (deps.openPlus) deps.openPlus(); });
-      pitch.appendChild(get);
-      box.appendChild(pitch);
+      box.appendChild(plusPitch('See your win rate, K/D and heroes as Tank, Damage and Support. '));
     } else if (rs.unrecorded) {
       box.appendChild(el('div', 'insights-empty small', rs.unrecorded + (rs.unrecorded === 1 ? ' match' : ' matches') +
         ' here have no role. DejaVu records your role from 0.5.0 on.'));
     }
+  }
+
+  function plusPitch(text) {
+    var pitch = el('div', 'role-pitch');
+    pitch.appendChild(el('span', null, text));
+    var get = el('button', 'link-btn', 'Get DejaVu+ ›');
+    get.addEventListener('click', function () { if (deps.openPlus) deps.openPlus(); });
+    pitch.appendChild(get);
+    return pitch;
+  }
+
+  function winbar(rate, show) {
+    var bar = el('span', 'winbar');
+    var fill = el('span', 'winbar-fill');
+    fill.style.width = (show && rate !== null ? Math.round(rate * 100) : 0) + '%';
+    bar.appendChild(fill);
+    return bar;
+  }
+
+  // Solo vs duo vs trio vs stack, and who you queue with (see
+  // DejaVuInsights.detectGroups for how groups are inferred).
+  function renderGroups() {
+    var box = $('group-stats');
+    box.textContent = '';
+    if (!lastSessions.length) return;
+    var access = hasPlus();
+    var head = el('h2', 'panel-heading', 'Your groups ');
+    if (!access) head.appendChild(el('span', 'lock', 'DejaVu+'));
+    box.appendChild(head);
+    var matches = [];
+    lastSessions.forEach(function (s) { matches = matches.concat(s.matches); });
+    var gs = DejaVuInsights.groupStats(matches, data.groups || {});
+    var grid = el('div', 'role-grid group-grid' + (access ? '' : ' locked'));
+    gs.sizes.forEach(function (g) {
+      var tile = el('div', 'role-tile');
+      var top = el('div', 'role-top');
+      top.appendChild(el('span', 'role-name', g.label));
+      top.appendChild(el('span', 'role-rate', access ? pct(g.winRate) : '–'));
+      tile.appendChild(top);
+      var bar = winbar(g.winRate, access);
+      bar.className += ' role-bar';
+      tile.appendChild(bar);
+      if (access) tile.appendChild(el('div', 'role-sub', g.matches ?
+        record(g) + ' · ' + g.matches + (g.matches === 1 ? ' match' : ' matches') : 'No matches'));
+      grid.appendChild(tile);
+    });
+    box.appendChild(grid);
+    if (!access) {
+      box.appendChild(plusPitch('See how you do solo, as a duo or in a stack, and with whom. '));
+      return;
+    }
+    if (gs.partners.length || gs.groups.length) {
+      var cols = el('div', 'group-cols');
+      cols.appendChild(groupList('You queue with', gs.partners.slice(0, 8), function (r) {
+        var who = el('span', 'group-who');
+        who.appendChild(playerLink(r.tag));
+        return who;
+      }));
+      if (gs.groups.length) cols.appendChild(groupList('Groups you play in', gs.groups.slice(0, 8), function (r) {
+        var who = el('span', 'group-who');
+        r.members.forEach(function (tag, i) {
+          if (i) who.appendChild(el('span', 'group-plus', ' + '));
+          who.appendChild(playerLink(tag));
+        });
+        return who;
+      }));
+      box.appendChild(cols);
+    }
+    box.appendChild(el('div', 'insights-empty small', 'Groups are worked out from teammates who stay on your team from one match to the next, so a group that played only one match together is not counted.'));
+  }
+
+  function groupList(title, rows, who) {
+    var col = el('div', 'group-col mates');
+    col.appendChild(el('h4', null, title));
+    if (!rows.length) { col.appendChild(el('div', 'insights-empty small', 'None yet')); return col; }
+    rows.forEach(function (r) {
+      var row = el('div', 'group-row');
+      row.appendChild(who(r));
+      row.appendChild(el('span', 'group-count', r.matches + (r.matches === 1 ? ' match' : ' matches') + ' · ' + record(r)));
+      row.appendChild(winbar(r.winRate, true));
+      row.appendChild(el('span', 'group-rate', pct(r.winRate)));
+      col.appendChild(row);
+    });
+    return col;
   }
 
   // Bars: match count per session, stacked wins/losses/draws/no result.
@@ -556,7 +638,7 @@ var DejaVuInsightsView = (function () {
     // subscription check never moves the page.
     if (typeof DejaVuSupporter !== 'undefined') {
       DejaVuSupporter.watch(function () {
-        if (data && lastAccess !== null && hasPlus() !== lastAccess) renderRoles();
+        if (data && lastAccess !== null && hasPlus() !== lastAccess) { renderRoles(); renderGroups(); }
       });
     }
   }

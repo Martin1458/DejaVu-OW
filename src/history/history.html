@@ -583,6 +583,14 @@
     .role-heroes { display: flex; gap: 8px; flex-wrap: wrap; }
     .role-grid.locked .role-tile { opacity: 0.55; }
     .role-pitch { font-size: 12px; margin-top: 8px; opacity: 0.85; }
+    .group-grid { grid-template-columns: repeat(4, 1fr); }
+    .group-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+    .group-row { display: flex; align-items: center; gap: 10px; font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--row-line); }
+    .group-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .group-plus { opacity: 0.5; }
+    .group-count { opacity: 0.7; white-space: nowrap; }
+    .group-row .winbar { flex: none; width: 70px; }
+    .group-rate { width: 34px; text-align: right; }
     /* graph */
     .graph-wrap { overflow-x: auto; padding: 8px 0 4px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
     .session-svg { display: block; }
@@ -672,6 +680,7 @@
         <div id="session-graph" class="graph-wrap"></div>
         <div id="session-graph-legend" class="graph-legend"></div>
         <div id="role-stats"></div>
+        <div id="group-stats"></div>
         <h2 class="panel-heading">Sessions</h2>
         <div id="session-list"></div>
       </div>
@@ -882,6 +891,7 @@
       <div id="plus-hero">
         <ul class="plus-perks">
           <li><strong>Role stats</strong>: your win rate, K/D and heroes as Tank, Damage and Support, in the Sessions tab</li>
+          <li><strong>Group stats</strong>: how you do solo, as a duo, trio or stack, and with the people you queue with</li>
           <li><strong>Smart overlay</strong>: in game, the overlay opens once the lobby has loaded, or only when someone you've played with or against before is in it</li>
           <li><strong>9 extra colour themes</strong> for this window and the in-game overlay, including high-contrast Neon, Synthwave, Volt and Contrast</li>
           <li><strong>Pa&#353;&#237;k badge</strong> for the collapsed overlay</li>
