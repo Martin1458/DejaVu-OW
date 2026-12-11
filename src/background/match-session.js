@@ -80,6 +80,12 @@ var DejaVuMatchSession = (function () {
   var lastModeInfo = {};
   var modeLocked = false; // set at match_end, see handleMatchInfo
   var localTag = null;     // the local player's own battlenet_tag this match
+  // Your own play this match (0.5.0), written onto the encounters row for the
+  // History Sessions/Matches views. Hero picks from Standard tier up; kills and
+  // deaths only at Full, the same rule as the per-player K/D.
+  var selfStats = null;
+  function resetSelf() { selfStats = { heroPicks: {}, rolePicks: {}, lastHero: null, kills: 0, deaths: 0, ended: false }; }
+  resetSelf();
   var nameToTag = {};      // player_name -> battlenet_tag, rebuilt from the full roster each update
 
   function logDiag(line) {
@@ -107,6 +113,7 @@ var DejaVuMatchSession = (function () {
     knownMatchInfo = {};
     localTag = null;
     nameToTag = {};
+    resetSelf();
     currentTier = DejaVuSettings.getDetailLevel();
     currentEncounterId = null;
     // Bumped once per match_start regardless of tier — recency ("N matches
@@ -151,6 +158,10 @@ var DejaVuMatchSession = (function () {
     }
     if (name === 'match_end') {
       modeLocked = true;
+      if (currentEncounterId && !selfStats.ended) {
+        selfStats.ended = true;
+        writeSelf({ ended_at: Date.now() });
+      }
     }
     if (name === 'kill_feed') {
       handleKillFeed(data);
@@ -188,12 +199,16 @@ var DejaVuMatchSession = (function () {
 
     if (attackerTag === localTag && victimTag !== localTag) {
       logDiag('kill_feed: you killed ' + victimTag);
+      selfStats.kills++;
+      writeSelf({ self_kills: selfStats.kills });
       bumpMatchStat(victimTag, 'kills');
       DejaVuStorage.recordKillEvent(currentEncounterId, victimTag, 'kills_on_them').catch(function (err) {
         logDiag('failed to record kill on ' + victimTag + ': ' + err);
       });
     } else if (victimTag === localTag && attackerTag !== localTag) {
       logDiag('kill_feed: ' + attackerTag + ' killed you');
+      selfStats.deaths++;
+      writeSelf({ self_deaths: selfStats.deaths });
       bumpMatchStat(attackerTag, 'deaths');
       DejaVuStorage.recordKillEvent(currentEncounterId, attackerTag, 'deaths_to_them').catch(function (err) {
         logDiag('failed to record death to ' + attackerTag + ': ' + err);
@@ -214,6 +229,41 @@ var DejaVuMatchSession = (function () {
         lastHeroCache[tag] || null, matchStatsByTag[tag], fullRecordCache[tag] || null,
         matchesAgoCache[tag], lastSideCache[tag], lastEncounterCache[tag]);
     }
+  }
+
+  function writeSelf(updates) {
+    if (currentTier === 'basic' || !currentEncounterId) return;
+    DejaVuStorage.updateEncounter(currentEncounterId, updates).catch(function (err) {
+      logDiag('failed to write own stats: ' + err);
+    });
+  }
+
+  var ROLES = { TANK: true, DAMAGE: true, SUPPORT: true };
+
+  // Your own hero picks, counted per pick like trackHeroPick does for others.
+  // The roster's hero_role is counted the same way (from 0.5.0); self_role is
+  // the role you picked most often this match, the latest one on a tie.
+  function trackSelfHero(heroName, heroRole) {
+    if (currentTier === 'basic' || !heroName || heroName === 'UNKNOWN') return;
+    if (selfStats.lastHero === heroName) return;
+    selfStats.lastHero = heroName;
+    selfStats.heroPicks[heroName] = (selfStats.heroPicks[heroName] || 0) + 1;
+    var role = heroRole ? String(heroRole).toUpperCase() : null;
+    logDiag('own hero pick: ' + heroName + (role ? ' (' + role + ')' : ''));
+    var picks = {};
+    Object.keys(selfStats.heroPicks).forEach(function (h) { picks[h] = selfStats.heroPicks[h]; });
+    var updates = { self_hero: heroName, self_hero_picks: picks };
+    if (ROLES[role]) {
+      selfStats.rolePicks[role] = (selfStats.rolePicks[role] || 0) + 1;
+      var rolePicks = {}, main = role;
+      Object.keys(selfStats.rolePicks).forEach(function (r) {
+        rolePicks[r] = selfStats.rolePicks[r];
+        if (selfStats.rolePicks[r] > selfStats.rolePicks[main]) main = r;
+      });
+      updates.self_role = main;
+      updates.self_role_picks = rolePicks;
+    }
+    writeSelf(updates);
   }
 
   function handleMatchInfo(fields) {
@@ -323,6 +373,7 @@ var DejaVuMatchSession = (function () {
       }
       if (player.is_local && player.battlenet_tag) {
         localTag = player.battlenet_tag;
+        trackSelfHero(player.hero_name, player.hero_role);
       }
     });
 

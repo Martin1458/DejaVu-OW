@@ -53,6 +53,15 @@ overwolf.settings.hotkeys.get(function (result) {
 // DejaVu is running and which key opens the table.
 DejaVuOverlayController.init();
 
+// DejaVu+ access, needed here for smart-open (overlay-controller.js). Checks at
+// startup and every 5 minutes; History asks for a fresh check after a purchase.
+DejaVuSupporter.start();
+// History asks for an immediate re-check after checkout or "Check my
+// subscription", so smart-open doesn't wait for the 5-minute poll.
+overwolf.windows.onMessageReceived.addListener(function (message) {
+  if (message && message.id === 'supporter-refresh') DejaVuSupporter.refresh();
+});
+
 overwolf.settings.hotkeys.onPressed.addListener(function (event) {
   DejaVuFileLog.log('hotkey pressed: ' + (event && event.name));
   if (event.name === 'toggle_overlay') {

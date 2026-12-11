@@ -63,8 +63,11 @@
     var previewing = null;
 
     function notifyOverlay(id) {
-      overwolf.windows.obtainDeclaredWindow('overlay', function (result) {
-        if (result.success && result.window) overwolf.windows.sendMessage(result.window.id, id, {}, function () {});
+      // The background makes the smart-open decision, so it hears these too.
+      ['overlay', 'background'].forEach(function (name) {
+        overwolf.windows.obtainDeclaredWindow(name, function (result) {
+          if (result.success && result.window) overwolf.windows.sendMessage(result.window.id, id, {}, function () {});
+        });
       });
     }
     function hasAccess() { return DejaVuSupporter.hasAccess(); }
@@ -127,6 +130,13 @@
         card.classList.toggle('selected', theme.id === shown);
         card.classList.toggle('unlocked', theme.free || access);
       });
+      var mode = access ? DejaVuSettings.getOpenMode() : 'start';
+      openModes.forEach(function (radio) {
+        radio.disabled = !access;
+        radio.checked = radio.value === mode;
+        radio.closest('.tier-row').classList.toggle('disabled', !access);
+      });
+      document.getElementById('smart-lock').classList.toggle('hidden', access);
       var badge = DejaVuSettings.getBadgeIcon();
       document.querySelectorAll('.badge-choice').forEach(function (btn) {
         var id = btn.getAttribute('data-badge');
@@ -136,6 +146,15 @@
         btn.title = btn.disabled ? 'Included with DejaVu+' : '';
       });
     }
+
+    var openModes = Array.prototype.slice.call(document.querySelectorAll('input[name="open-mode"]'));
+    openModes.forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        if (!radio.checked) return;
+        DejaVuSettings.setOpenMode(radio.value);
+        logDiag('open mode -> ' + radio.value);
+      });
+    });
 
     document.querySelectorAll('.badge-choice').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -214,6 +233,27 @@
       document.querySelectorAll('[data-badge-hotkey]').forEach(function (el) {
         el.textContent = label;
       });
+    });
+  }
+
+  // Sessions (default) / Matches / Players. The sidebar stays on every tab.
+  function initTabs() {
+    function showTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-tab') === name);
+      });
+      ['sessions', 'matches', 'players'].forEach(function (tab) {
+        document.getElementById('tab-' + tab).classList.toggle('hidden', tab !== name);
+      });
+      logDiag('tab -> ' + name);
+    }
+    document.querySelectorAll('.tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { showTab(btn.getAttribute('data-tab')); });
+    });
+    DejaVuInsightsView.init({
+      openPlayer: openModal,
+      showTab: showTab,
+      openPlus: function () { document.getElementById('themes-btn').click(); }
     });
   }
 
@@ -324,6 +364,7 @@
     });
 
     initThemes();
+    initTabs();
     initModeFilter();
     initTierPicker();
     initOverlayTogglePicker();
@@ -454,7 +495,8 @@
     Promise.all([
       DejaVuStorage.getAllPlayers(),
       DejaVuStorage.getAllRecords(),
-      DejaVuStorage.getAllExcludedTotals()
+      DejaVuStorage.getAllExcludedTotals(),
+      DejaVuStorage.getMatchData()
     ]).then(function (results) {
       // Excluded game modes taken back out of each player's running totals
       // (see common/game-modes.js). Someone only ever met in excluded modes
@@ -470,6 +512,8 @@
       render();
       renderLeaderboards();
       refreshRestoreOffer();
+      DejaVuInsightsView.setData(results[3], results[0]);
+      logDiag('load: ' + results[3].encounters.length + ' match(es) for Sessions/Matches');
       logDiag('load: render + renderLeaderboards complete');
     }).catch(function (err) {
       logDiag('load: failed — ' + err);

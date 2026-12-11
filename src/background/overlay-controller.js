@@ -18,6 +18,92 @@ var DejaVuOverlayController = (function () {
   var lastMatchResult = null; // this match's own outcome, once resolved (or null)
   var feedFailed = false;  // GEP has given up; the panel says so instead of "waiting"
 
+  // DejaVu+ smart-open (0.5.0): with a subscription and the switch on, a match
+  // starts as the badge and opens only if someone you've met before is in the
+  // first lobby. The decision window closes once no new player has turned up
+  // for SMART_SETTLE_MS, or SMART_CAP_MS after match start; late joiners never
+  // open it. Alt+J always works as before.
+  // Overwolf often sends the roster 30-60 s after match_start, sometimes in
+  // more than one batch, so both limits are generous.
+  var SMART_SETTLE_MS = 20000;
+  var SMART_CAP_MS = 180000;
+  var smart = { active: false, settleTimer: null, capTimer: null, seen: 0, startedAt: 0, mode: 'known' };
+
+  function smartElapsed() {
+    return Math.round((Date.now() - smart.startedAt) / 1000) + ' s';
+  }
+
+  // How long the roster must be quiet before 'loaded' mode counts the lobby as
+  // loaded. Overwolf usually sends all ten players within a few milliseconds.
+  var LOADED_SETTLE_MS = 1500;
+
+  // 'start' | 'loaded' | 'known'; anything but 'start' needs DejaVu+.
+  function effectiveOpenMode() {
+    var hasAccess = typeof DejaVuSupporter !== 'undefined' && DejaVuSupporter.hasAccess();
+    return hasAccess ? DejaVuSettings.getOpenMode() : 'start';
+  }
+
+  function smartOpenEffective() {
+    return effectiveOpenMode() !== 'start';
+  }
+
+  function smartExpand(reason) {
+    if (!collapsed) { endSmartWindow(reason); return; }
+    collapsed = false;
+    endSmartWindow(reason);
+    showOverlay();
+    resync();
+  }
+
+  function logSmart(line) {
+    logDiag('smart-open: ' + line);
+    if (window.DejaVuFileLog) DejaVuFileLog.logImportant('[overlay] smart-open: ' + line);
+  }
+
+  function endSmartWindow(reason) {
+    if (smart.settleTimer) clearTimeout(smart.settleTimer);
+    if (smart.capTimer) clearTimeout(smart.capTimer);
+    smart.settleTimer = smart.capTimer = null;
+    if (!smart.active) return;
+    smart.active = false;
+    logSmart('decision window closed (' + reason + ') ' + smartElapsed() + ' after match start, ' +
+      smart.seen + ' player(s) seen, panel ' +
+      (collapsed ? 'stays the badge' : 'open'));
+  }
+
+  function startSmartWindow() {
+    endSmartWindow('new match');
+    smart.active = true;
+    smart.mode = effectiveOpenMode();
+    smart.seen = 0;
+    smart.startedAt = Date.now();
+    smart.capTimer = setTimeout(function () { endSmartWindow(SMART_CAP_MS / 1000 + ' s cap'); }, SMART_CAP_MS);
+    logSmart('match started as the badge (mode ' + smart.mode + '); waiting for the lobby');
+  }
+
+  // Called for every recognition while the window is open.
+  function smartConsider(tag, isNew, priorRecord) {
+    if (!smart.active) return;
+    if (isNew) {
+      smart.seen++;
+      if (smart.seen === 1) logSmart('first player arrived ' + smartElapsed() + ' after match start');
+      if (smart.settleTimer) clearTimeout(smart.settleTimer);
+      if (smart.mode === 'loaded') {
+        smart.settleTimer = setTimeout(function () {
+          logSmart('lobby loaded (' + smart.seen + ' player(s)), opening ' + smartElapsed() + ' after match start');
+          smartExpand('lobby loaded');
+        }, LOADED_SETTLE_MS);
+      } else {
+        smart.settleTimer = setTimeout(function () { endSmartWindow('lobby settled'); }, SMART_SETTLE_MS);
+      }
+    }
+    if (smart.mode === 'known' && priorRecord && priorRecord.encounter_count >= 1) {
+      logSmart('opening for ' + tag + ' (met ' + priorRecord.encounter_count + ' time(s) before), ' +
+        smartElapsed() + ' after match start');
+      smartExpand('known player found');
+    }
+  }
+
   function logDiag(line) {
     console.log('[DejaVuOverlayController] ' + line);
     if (window.DejaVuFileLog) DejaVuFileLog.log('[overlay] ' + line);
@@ -133,6 +219,7 @@ var DejaVuOverlayController = (function () {
   // relying on whatever the window happened to have queued.
   function toggleCollapsed() {
     collapsed = !collapsed;
+    endSmartWindow('Alt+J');
     logDiag('Alt+J pressed: panel is now ' + (collapsed ? 'collapsed to the badge' : 'showing the table'));
     // The window changes shape on the way, so this is showOverlay(), not just a
     // message to the window.
@@ -192,7 +279,13 @@ var DejaVuOverlayController = (function () {
   function resetMatch() {
     rowsByTag = {};
     lastMatchResult = null;
-    collapsed = false;
+    if (smartOpenEffective()) {
+      collapsed = true;
+      startSmartWindow();
+    } else {
+      endSmartWindow('smart-open off');
+      collapsed = false;
+    }
     logToggleState();
     showOverlay();
     resync();
@@ -211,6 +304,7 @@ var DejaVuOverlayController = (function () {
   // block below for why.
   function handlePlayerRecognized(livePlayer, priorRecord, lastResult, lastHero, matchStats, fullRecord, matchesAgo, lastSide, lastEncounter) {
     var tag = livePlayer.battlenet_tag;
+    var isNew = !rowsByTag.hasOwnProperty(tag);
 
     var row = {
       battlenet_tag: tag,
@@ -332,6 +426,7 @@ var DejaVuOverlayController = (function () {
     rowsByTag[tag] = row;
 
     sendPlayers();
+    smartConsider(tag, isNew, priorRecord);
   }
 
   // GEP reuses roster slots: when someone leaves and a backfill takes their
@@ -419,6 +514,7 @@ var DejaVuOverlayController = (function () {
   // Back to the badge rather than gone: the window stays up between matches,
   // shrinking into the corner instead of disappearing.
   function handleMatchEnd() {
+    endSmartWindow('match end');
     collapsed = true;
     applyShape();
     sendDisplayMode();

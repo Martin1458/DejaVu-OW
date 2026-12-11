@@ -939,6 +939,21 @@ var DejaVuStorage = (function () {
     });
   }
 
+  // Every match and every participant row, for History's Sessions and Matches
+  // tabs (0.5.0). Same single read transaction as getBackupData, minus players.
+  function getMatchData() {
+    return open().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(['encounters', 'encounter_participants'], 'readonly');
+        var out = { encounters: [], participants: [] };
+        tx.objectStore('encounters').getAll().onsuccess = function (e) { out.encounters = e.target.result; };
+        tx.objectStore('encounter_participants').getAll().onsuccess = function (e) { out.participants = e.target.result; };
+        tx.oncomplete = function () { resolve(out); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
   var VALID_RESULTS = ['victory', 'defeat', 'draw'];
 
   // Same reasoning as sanitizeImportedPlayer: these come from a file, so every
@@ -948,7 +963,7 @@ var DejaVuStorage = (function () {
     var id = asText(incoming.encounter_id);
     var timestamp = asTimestamp(incoming.timestamp);
     if (!id || !timestamp) return null;
-    return {
+    var row = {
       encounter_id: id,
       timestamp: timestamp,
       result: VALID_RESULTS.indexOf(incoming.result) !== -1 ? incoming.result : null,
@@ -958,6 +973,29 @@ var DejaVuStorage = (function () {
       game_mode: asText(incoming.game_mode),
       match_number: asCount(incoming.match_number) || null
     };
+    // Own stats and end time, recorded from 0.5.0. Left unset when absent so
+    // older matches stay distinguishable from "recorded as zero".
+    var endedAt = asTimestamp(incoming.ended_at);
+    if (endedAt) row.ended_at = endedAt;
+    var selfHero = realHeroName(asText(incoming.self_hero));
+    if (selfHero) row.self_hero = selfHero;
+    if (incoming.self_hero_picks && typeof incoming.self_hero_picks === 'object') {
+      row.self_hero_picks = {};
+      Object.keys(incoming.self_hero_picks).forEach(function (hero) {
+        if (asCount(incoming.self_hero_picks[hero])) row.self_hero_picks[hero] = asCount(incoming.self_hero_picks[hero]);
+      });
+    }
+    var selfRole = asText(incoming.self_role);
+    if (selfRole === 'TANK' || selfRole === 'DAMAGE' || selfRole === 'SUPPORT') row.self_role = selfRole;
+    if (incoming.self_role_picks && typeof incoming.self_role_picks === 'object') {
+      row.self_role_picks = {};
+      ['TANK', 'DAMAGE', 'SUPPORT'].forEach(function (role) {
+        if (asCount(incoming.self_role_picks[role])) row.self_role_picks[role] = asCount(incoming.self_role_picks[role]);
+      });
+    }
+    if (typeof incoming.self_kills === 'number') row.self_kills = asCount(incoming.self_kills);
+    if (typeof incoming.self_deaths === 'number') row.self_deaths = asCount(incoming.self_deaths);
+    return row;
   }
 
   function sanitizeImportedParticipant(incoming) {
@@ -1059,6 +1097,7 @@ var DejaVuStorage = (function () {
     getAllExcludedTotals: getAllExcludedTotals,
     countCountedEncountersSince: countCountedEncountersSince,
     getBackupData: getBackupData,
+    getMatchData: getMatchData,
     importPlayers: importPlayers,
     importMatchHistory: importMatchHistory,
     clearAllPlayers: clearAllPlayers,

@@ -82,6 +82,28 @@ var DejaVuSettings = (function () {
     try { localStorage.setItem(KEY_THEME, String(id)); }
     catch (e) { console.warn('[DejaVuSettings] theme write failed', e); }
   }
+  // DejaVu+ overlay open mode (0.5.0). Only takes effect with an active
+  // subscription (see overlay-controller.js); free users always get 'start'.
+  //   start  - open at match start (the free behaviour)
+  //   loaded - start as the badge, open once the lobby's players have loaded
+  //   known  - start as the badge, open only if someone met before is in the lobby
+  // Builds before the mode existed stored a smartOpen on/off switch; an
+  // explicit "off" there carries over as 'start'.
+  var KEY_OPEN_MODE = 'dejavu.plus.openMode';
+  var KEY_SMART_OPEN_LEGACY = 'dejavu.plus.smartOpen';
+  var OPEN_MODES = ['start', 'loaded', 'known'];
+  function getOpenMode() {
+    try {
+      var mode = localStorage.getItem(KEY_OPEN_MODE);
+      if (OPEN_MODES.indexOf(mode) !== -1) return mode;
+      return localStorage.getItem(KEY_SMART_OPEN_LEGACY) === 'false' ? 'start' : 'known';
+    } catch (e) { return 'known'; }
+  }
+  function setOpenMode(mode) {
+    if (OPEN_MODES.indexOf(mode) === -1) return;
+    try { localStorage.setItem(KEY_OPEN_MODE, mode); }
+    catch (e) { console.warn('[DejaVuSettings] open-mode write failed', e); }
+  }
   function getEffectiveTheme() {
     if (typeof DejaVuThemes === 'undefined') return 'default';
     var service = typeof DejaVuSupporter !== 'undefined' ? DejaVuSupporter : null;
@@ -275,6 +297,8 @@ var DejaVuSettings = (function () {
     getTheme: getTheme,
     setTheme: setTheme,
     getEffectiveTheme: getEffectiveTheme,
+    getOpenMode: getOpenMode,
+    setOpenMode: setOpenMode,
     VALID_LEVELS: VALID_LEVELS,
     OVERLAY_TOGGLE_KEYS: Object.keys(OVERLAY_TOGGLE_KEYS),
     getExcludedModes: getExcludedModes,
