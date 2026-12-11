@@ -15,7 +15,7 @@ function harness(config) {
   const urls = [];
   const context = {
     DejaVuSupporterConfig: Object.assign({storeId:'123',packageIds:[42],salesEnabled:true,allowPreview:true},config),
-    location:{hostname:'extension-id'}, console, Promise, Date: {now:()=>clock}, AbortController,
+    location:{hostname:'extension-id'}, console, Promise, Date: class extends Date { static now(){ return clock; } }, AbortController,
     localStorage:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)},
     setTimeout, clearTimeout, setInterval(){}, window:{addEventListener(){}},
     overwolf:{profile:{
@@ -27,8 +27,8 @@ function harness(config) {
       requests++;
       assert(url.startsWith('https://subscriptions-api.overwolf.com/subscriptions/123?'));
       assert.equal(options.headers.Authorization,'Bearer test-token');
-      if(failure) return {ok:false,status:failure};
-      return {ok:true,json:async()=>rows};
+      if(failure) return {ok:false,status:failure,text:async()=>"",json:async()=>({})};
+      return {ok:true,status:200,text:async()=>JSON.stringify(rows),json:async()=>rows};
     }
   };
   vm.createContext(context);
