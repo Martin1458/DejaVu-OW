@@ -151,8 +151,21 @@ function enc(start, opts = {}) {
   const gs = I.groupStats([g1, g2, g3, g4, g5], groups);
   const size = {}; gs.sizes.forEach(s => { size[s.id] = [s.matches, s.wins]; });
   check('matches by group size', size, { solo: [2, 1], duo: [1, 1], trio: [2, 1], stack: [0, 0] });
-  check('partners need 2+ matches', gs.partners.map(p => [p.tag, p.matches, p.wins]), [['Duo#1', 3, 2], ['Tri#1', 2, 1]]);
-  check('exact groups', gs.groups.map(g => [g.members, g.matches]), [[['Duo#1', 'Tri#1'], 2]]);
+  check('one-off duo is not a party; trio is', gs.parties.map(p => [p.members, p.matches]), [[['Duo#1', 'Tri#1'], 2]]);
+}
+{
+  // Parties are ranked by games together, whatever their size.
+  const games = [];
+  for (let i = 0; i < 9; i++) games.push(enc(T0 + i * 20 * MIN, { result: i % 2 ? 'defeat' : 'victory' }));
+  const groups = {};
+  const set = (idx, mates) => idx.forEach(i => { groups[games[i].encounter_id] = mates; });
+  set([0, 1, 2], ['A#1', 'B#1', 'C#1', 'D#1']);   // 5-stack, 3 games
+  set([3, 4], ['A#1']);                            // duo with A, 2 games
+  set([5, 6, 7, 8], ['B#1']);                      // duo with B, 4 games
+  const gs = I.groupStats(games, groups);
+  check('parties ranked by games together', gs.parties.map(p => [p.members.join('+'), p.matches]), [['B#1', 4], ['A#1+B#1+C#1+D#1', 3], ['A#1', 2]]);
+  check('each match counted once', gs.parties.reduce((n, p) => n + p.matches, 0), 9);
+  check('party matches newest first', gs.parties[0].list[0].encounter_id, games[8].encounter_id);
 }
 
 console.log(failed ? '\n' + failed + ' failed' : '\nall passed');

@@ -15,6 +15,8 @@ var DejaVuInsightsView = (function () {
     range: read(KEY_RANGE, '30'),
     openSessions: {},   // session id -> true
     openMatches: {},    // encounter_id -> true
+    openParties: {},    // party key -> true
+    allParties: false,
     matchFilter: { result: 'all', date: '', playerQuery: '', session: null },
     shown: PAGE
   };
@@ -298,8 +300,12 @@ var DejaVuInsightsView = (function () {
     return bar;
   }
 
-  // Solo vs duo vs trio vs stack, and who you queue with (see
-  // DejaVuInsights.detectGroups for how groups are inferred).
+  // Solo vs duo vs trio vs stack, then every friend group you played in,
+  // most games first (see DejaVuInsights.detectGroups/groupStats).
+  var PARTIES_SHOWN = 6;
+  var LOW_SAMPLE = 5;
+  var SIZE_NAMES = { 1: 'Duo', 2: 'Trio', 3: '4-stack', 4: '5-stack' };
+
   function renderGroups() {
     var box = $('group-stats');
     box.textContent = '';
@@ -327,42 +333,66 @@ var DejaVuInsightsView = (function () {
     });
     box.appendChild(grid);
     if (!access) {
-      box.appendChild(plusPitch('See how you do solo, as a duo or in a stack, and with whom. '));
+      box.appendChild(plusPitch('See how you do solo or in a group, and which friend groups you win most with. '));
       return;
     }
-    if (gs.partners.length || gs.groups.length) {
-      var cols = el('div', 'group-cols');
-      cols.appendChild(groupList('You queue with', gs.partners.slice(0, 8), function (r) {
-        var who = el('span', 'group-who');
-        who.appendChild(playerLink(r.tag));
-        return who;
-      }));
-      if (gs.groups.length) cols.appendChild(groupList('Groups you play in', gs.groups.slice(0, 8), function (r) {
-        var who = el('span', 'group-who');
-        r.members.forEach(function (tag, i) {
-          if (i) who.appendChild(el('span', 'group-plus', ' + '));
-          who.appendChild(playerLink(tag));
-        });
-        return who;
-      }));
-      box.appendChild(cols);
+    var title = el('h4', 'party-title', 'Your friend groups');
+    box.appendChild(title);
+    if (!gs.parties.length) {
+      box.appendChild(el('div', 'insights-empty small', 'No friend groups here yet. Play 2 or more matches in a row with the same friends and they show up.'));
+      return;
     }
-    box.appendChild(el('div', 'insights-empty small', 'Groups are worked out from teammates who stay on your team from one match to the next, so a group that played only one match together is not counted.'));
+    var list = el('div', 'party-list');
+    var shown = state.allParties ? gs.parties : gs.parties.slice(0, PARTIES_SHOWN);
+    shown.forEach(function (p) { list.appendChild(partyRow(p)); });
+    box.appendChild(list);
+    if (gs.parties.length > PARTIES_SHOWN) {
+      var more = el('button', 'link-btn party-more', state.allParties ? 'Show fewer' : 'Show all ' + gs.parties.length + ' groups');
+      more.addEventListener('click', function () { state.allParties = !state.allParties; renderGroups(); });
+      box.appendChild(more);
+    }
+    box.appendChild(el('div', 'insights-empty small', 'A friend group is everyone who stayed on your team with you from one match to the next. Each match counts for one group only.'));
   }
 
-  function groupList(title, rows, who) {
-    var col = el('div', 'group-col mates');
-    col.appendChild(el('h4', null, title));
-    if (!rows.length) { col.appendChild(el('div', 'insights-empty small', 'None yet')); return col; }
-    rows.forEach(function (r) {
-      var row = el('div', 'group-row');
-      row.appendChild(who(r));
-      row.appendChild(el('span', 'group-count', r.matches + (r.matches === 1 ? ' match' : ' matches') + ' · ' + record(r)));
-      row.appendChild(winbar(r.winRate, true));
-      row.appendChild(el('span', 'group-rate', pct(r.winRate)));
-      col.appendChild(row);
+  function mainHero(tag) {
+    var counts = (data.players[tag] && data.players[tag].hero_counts) || {};
+    var best = null;
+    Object.keys(counts).forEach(function (h) { if (!best || counts[h] > counts[best]) best = h; });
+    return best;
+  }
+
+  function partyRow(p) {
+    var open = !!state.openParties[p.key];
+    var wrap = el('div', 'party-row' + (open ? ' open' : ''));
+    wrap.setAttribute('data-party', p.key);
+    var head = el('div', 'party-head');
+    var faces = el('span', 'party-faces');
+    p.members.forEach(function (tag) { faces.appendChild(heroImg(mainHero(tag), 'party-face')); });
+    head.appendChild(faces);
+    var who = el('span', 'party-who');
+    p.members.forEach(function (tag, i) {
+      if (i) who.appendChild(el('span', 'group-plus', ' + '));
+      who.appendChild(playerLink(tag));
     });
-    return col;
+    head.appendChild(who);
+    head.appendChild(el('span', 'party-size', SIZE_NAMES[p.members.length] || (p.members.length + 1) + '-stack'));
+    head.appendChild(el('span', 'party-games', p.matches + (p.matches === 1 ? ' game' : ' games')));
+    head.appendChild(el('span', 'party-record', record(p)));
+    head.appendChild(winbar(p.winRate, true));
+    var rate = el('span', 'party-rate' + (p.matches < LOW_SAMPLE ? ' low-sample' : ''), pct(p.winRate));
+    if (p.matches < LOW_SAMPLE) rate.title = 'Only ' + p.matches + ' games together, too few to say much';
+    head.appendChild(rate);
+    head.addEventListener('click', function () {
+      if (state.openParties[p.key]) delete state.openParties[p.key]; else state.openParties[p.key] = true;
+      wrap.parentNode.replaceChild(partyRow(p), wrap);
+    });
+    wrap.appendChild(head);
+    if (open) {
+      var games = el('div', 'match-list party-matches');
+      p.list.forEach(function (enc) { games.appendChild(matchRow(enc)); });
+      wrap.appendChild(games);
+    }
+    return wrap;
   }
 
   // Bars: match count per session, stacked wins/losses/draws/no result.

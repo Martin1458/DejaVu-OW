@@ -181,37 +181,39 @@ var DejaVuInsights = (function () {
     return groups;
   }
 
-  // Record by group size, per partner (2+ matches) and per exact group (2+
-  // matches, 2+ partners), over the given matches.
+  // Record by group size, plus every friend group ("party"): the exact set
+  // of people you queued with. You + CarryPotter and you + CarryPotter +
+  // WhirlWind are different parties, so each match counts for exactly one.
+  // Parties need TEAMMATE_MIN_MATCHES games and are sorted by games played,
+  // so whatever you play most comes first, whatever its size.
   function groupStats(matches, groupsByEnc) {
-    var bySize = {}, partners = {}, combos = {};
+    var bySize = {}, parties = {};
     GROUP_SIZES.forEach(function (g) { bySize[g.id] = []; });
     matches.forEach(function (enc) {
       var mates = (groupsByEnc[enc.encounter_id] || []).slice().sort();
       var size = GROUP_SIZES.filter(function (g) { return mates.length >= g.min && mates.length <= g.max; })[0];
       bySize[size.id].push(enc);
-      mates.forEach(function (tag) { (partners[tag] = partners[tag] || []).push(enc); });
-      if (mates.length >= 2) {
-        var key = mates.join('|');
-        (combos[key] = combos[key] || { members: mates, matches: [] }).matches.push(enc);
-      }
+      if (!mates.length) return;
+      var key = mates.join('|');
+      (parties[key] = parties[key] || { members: mates, list: [] }).list.push(enc);
     });
-    function ranked(list) {
-      return list.filter(function (r) { return r.matches >= TEAMMATE_MIN_MATCHES; })
-        .sort(function (x, y) { return (y.matches - x.matches) || ((y.winRate || 0) - (x.winRate || 0)); });
-    }
     return {
       sizes: GROUP_SIZES.map(function (g) {
         var t = tally(bySize[g.id]);
         t.id = g.id; t.label = g.label;
         return t;
       }),
-      partners: ranked(Object.keys(partners).map(function (tag) {
-        var t = tally(partners[tag]); t.tag = tag; return t;
-      })),
-      groups: ranked(Object.keys(combos).map(function (key) {
-        var t = tally(combos[key].matches); t.members = combos[key].members; return t;
-      }))
+      parties: Object.keys(parties).map(function (key) {
+        var p = parties[key];
+        var t = tally(p.list);
+        t.key = key;
+        t.members = p.members;
+        t.list = p.list.slice().sort(function (a, b) { return b.timestamp - a.timestamp; });
+        return t;
+      }).filter(function (p) { return p.matches >= TEAMMATE_MIN_MATCHES; })
+        .sort(function (x, y) {
+          return (y.matches - x.matches) || ((y.winRate || 0) - (x.winRate || 0)) || (x.members.length - y.members.length);
+        })
     };
   }
 
