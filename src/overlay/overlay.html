@@ -202,7 +202,10 @@
     /* The stats moved out of labelled sub-lines into bare columns, so the
        header is what makes "5-7" mean anything. Kept small and quiet — it's a
        legend, not content. */
-    th {
+    /* Scoped by id so the body-cell rules below (.count-cell, .kd-cell set
+       their own size and colour) can't restyle the headers: "K/D match" was
+       drawing at 12px and "DejaVu" near-white next to 9px neighbours. */
+    #head th {
       padding: 0 7px 4px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.20);
       font-size: 9px;
@@ -210,10 +213,10 @@
       letter-spacing: 0.4px;
       text-transform: uppercase;
       text-align: left;
-      color: rgba(244, 244, 246, 0.45);
+      color: rgba(244, 244, 246, 0.6);
       white-space: nowrap;
     }
-    th.count-cell, th.kd-cell, th.result-cell {
+    #head th.count-cell, #head th.kd-cell, #head th.result-cell {
       text-align: center;
     }
     .icon-cell {
@@ -258,7 +261,7 @@
       margin-top: 1px;
       font-size: 9px;
       font-weight: 600;
-      color: rgba(244, 244, 246, 0.55);
+      color: rgba(244, 244, 246, 0.7);
     }
     .icon-placeholder {
       background: rgba(255, 255, 255, 0.14);
@@ -325,7 +328,7 @@
       text-align: center;
       white-space: nowrap;
       font-size: 12px;
-      color: rgba(244, 244, 246, 0.45);
+      color: rgba(244, 244, 246, 0.6);
     }
     .result-cell {
       width: 74px; /* the "W/L against" heading is 61px wide; the badge under it is far narrower */

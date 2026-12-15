@@ -21,6 +21,50 @@
     if (window.DejaVuFileLog) DejaVuFileLog.log('[history] ' + line);
   }
 
+  // The three panels (player, Settings, DejaVu+) as dialogs: focus moves into
+  // the panel when it opens and back to whatever opened it when it closes,
+  // Tab stays inside while it is up, and Esc closes it. Each panel calls
+  // opened() after showing itself and closed() after hiding itself.
+  var Dialogs = (function () {
+    var stack = [];
+    function focusables(panel) {
+      return [].slice.call(panel.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
+        .filter(function (node) { return !node.disabled && !node.hidden && node.getClientRects().length; });
+    }
+    function opened(panel, close, restore) {
+      if (stack.some(function (entry) { return entry.panel === panel; })) return;
+      stack.push({ panel: panel, close: close, opener: document.activeElement, restore: restore });
+      panel.focus();
+    }
+    function closed(panel) {
+      for (var i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].panel !== panel) continue;
+        var entry = stack.splice(i, 1)[0];
+        if (entry.opener && entry.opener !== document.body && document.contains(entry.opener)) entry.opener.focus();
+        else if (entry.restore) entry.restore();
+        return;
+      }
+    }
+    document.addEventListener('keydown', function (e) {
+      var top = stack[stack.length - 1];
+      if (!top) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        top.close();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var nodes = focusables(top.panel);
+      var active = document.activeElement;
+      if (!nodes.length) { e.preventDefault(); return; }
+      var first = nodes[0], last = nodes[nodes.length - 1];
+      if (!top.panel.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && (active === first || active === top.panel)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    });
+    return { opened: opened, closed: closed };
+  })();
+
   // Overwolf's product guidelines want the hotkeys discoverable from inside
   // the app, and Overwolf's own settings are the only place they can be
   // changed — so print what is actually bound, not the manifest defaults, and
@@ -96,9 +140,11 @@
       card.appendChild(swatch);
       card.appendChild(name);
       if (!theme.free) {
+        // The same tag every other locked item carries, under the name rather
+        // than over the swatch, where a bright accent swallowed it.
         var lock = document.createElement('span');
         lock.className = 'lock';
-        lock.textContent = '+';
+        lock.textContent = 'DejaVu+';
         lock.title = 'Included with DejaVu+';
         card.appendChild(lock);
       }
@@ -164,16 +210,19 @@
       });
     });
 
+    var panel = document.getElementById('themes-modal');
     function open() {
       backdrop.classList.remove('hidden');
       themeStatus.textContent = '';
       renderChoices();
       DejaVuSupporter.refresh();
+      Dialogs.opened(panel, close);
     }
     function close() {
       backdrop.classList.add('hidden');
       if (previewing) applySaved();
       themeStatus.textContent = '';
+      Dialogs.closed(panel);
     }
     document.getElementById('themes-btn').addEventListener('click', open);
     document.getElementById('themes-close').addEventListener('click', close);
@@ -240,7 +289,9 @@
   function initTabs() {
     function showTab(name) {
       document.querySelectorAll('.tab-btn').forEach(function (btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-tab') === name);
+        var active = btn.getAttribute('data-tab') === name;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
       ['sessions', 'matches', 'players'].forEach(function (tab) {
         document.getElementById('tab-' + tab).classList.toggle('hidden', tab !== name);
@@ -322,7 +373,7 @@
     });
     document.getElementById('import-file').addEventListener('change', importJson);
     document.getElementById('clear-btn').addEventListener('click', clearHistory);
-    document.getElementById('modal-close').addEventListener('click', closeModal);
+    document.getElementById('modal-close').addEventListener('click', function () { closeModal(); });
     document.getElementById('modal-save').addEventListener('click', saveModal);
     document.getElementById('modal-delete').addEventListener('click', deleteFromModal);
     modalBackdrop.addEventListener('click', function (e) {
@@ -330,14 +381,18 @@
     });
 
     var settingsBackdrop = document.getElementById('settings-backdrop');
+    var settingsPanel = document.getElementById('settings-modal');
+    function closeSettings() {
+      settingsBackdrop.classList.add('hidden');
+      Dialogs.closed(settingsPanel);
+    }
     document.getElementById('settings-gear-btn').addEventListener('click', function () {
       settingsBackdrop.classList.remove('hidden');
+      Dialogs.opened(settingsPanel, closeSettings);
     });
-    document.getElementById('settings-close').addEventListener('click', function () {
-      settingsBackdrop.classList.add('hidden');
-    });
+    document.getElementById('settings-close').addEventListener('click', closeSettings);
     settingsBackdrop.addEventListener('click', function (e) {
-      if (e.target === settingsBackdrop) settingsBackdrop.classList.add('hidden');
+      if (e.target === settingsBackdrop) closeSettings();
     });
     document.querySelectorAll('.preset-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -556,9 +611,15 @@
     });
   }
 
+  // Same shape as the Sessions and Matches tabs ("Dec 14, 09:04 PM"), with
+  // the year only when it isn't this one. No seconds: they cost the Players
+  // table enough width to push "Last seen" off a 1300px window.
   function formatDate(timestamp) {
     if (!timestamp) return '-';
-    return new Date(timestamp).toLocaleString();
+    var date = new Date(timestamp);
+    var options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
+    return date.toLocaleString(undefined, options);
   }
 
   // record is one entry from getAllRecords() (or undefined if no completed
@@ -597,14 +658,25 @@
       var key = th.getAttribute('data-key');
       th.classList.toggle('sorted', key === sortKey);
       th.setAttribute('data-arrow', sortDir === 1 ? '▲' : '▼');
+      if (!key) return;
+      if (key === sortKey) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
     });
+
+    // A redraw (after a save, say) replaces every name button; keep keyboard
+    // focus on the same player's instead of dropping it to the page.
+    var focusedRow = rowsEl.contains(document.activeElement) && document.activeElement.closest('tr');
+    var focusedTag = focusedRow ? focusedRow.getAttribute('data-tag') : null;
 
     rowsEl.innerHTML = '';
     filtered.forEach(function (p) {
       var record = allRecords[p.battlenet_tag];
       var tr = document.createElement('tr');
+      tr.setAttribute('data-tag', p.battlenet_tag);
+      // The name is a button so the keyboard can open the player; its click
+      // bubbles to the row's handler below, which does the opening.
       tr.innerHTML =
-        '<td>' + escapeHtml(p.display_name) + '</td>' +
+        '<td><button type="button" class="cell-btn">' + escapeHtml(p.display_name) + '</button></td>' +
         '<td class="tag">' + escapeHtml(p.battlenet_tag) + '</td>' +
         '<td>' + numCell(p.encounter_count) + '</td>' +
         '<td>' + numCell(p.as_teammate_count) + '</td>' +
@@ -618,6 +690,7 @@
         '<td>' + formatDate(p.last_seen) + '</td>';
       tr.addEventListener('click', function () { openModal(p.battlenet_tag); });
       rowsEl.appendChild(tr);
+      if (p.battlenet_tag === focusedTag) tr.querySelector('.cell-btn').focus();
     });
 
     if (!allPlayers.length) {
@@ -836,6 +909,13 @@
     renderNameHistory(player);
     modalRecord.textContent = 'Loading...';
     modalBackdrop.classList.remove('hidden');
+    // If saving redrew the table, the name button that opened this is gone;
+    // focus goes back to the same player's new one.
+    Dialogs.opened(document.getElementById('modal'), closeModal, function () {
+      var row = [].slice.call(rowsEl.children).filter(function (tr) { return tr.getAttribute('data-tag') === tag; })[0];
+      var button = row && row.querySelector('.cell-btn');
+      if (button) button.focus();
+    });
 
     DejaVuStorage.getRecordAgainst(tag).then(function (summary) {
       logDiag('openModal: getRecordAgainst resolved for ' + tag);
@@ -935,10 +1015,30 @@
     });
   }
 
-  function closeModal() {
+  // Closing the panel (×, Esc, a click outside) keeps what was typed into
+  // Notes or Tags instead of silently dropping it: it saves, the same as the
+  // Save button would. Only a delete closes without saving.
+  function closeModal(options) {
     logDiag('closeModal');
+    if (!(options && options.discard) && modalEdited()) {
+      logDiag('closeModal: saving unsaved notes/tags for ' + activeTag);
+      saveModal();
+    }
     modalBackdrop.classList.add('hidden');
     activeTag = null;
+    Dialogs.closed(document.getElementById('modal'));
+  }
+
+  function modalTagList() {
+    return modalTags.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+  }
+
+  function modalEdited() {
+    if (!activeTag) return false;
+    var player = allPlayers.filter(function (p) { return p.battlenet_tag === activeTag; })[0];
+    if (!player) return false;
+    return modalNotes.value !== (player.notes || '') ||
+      modalTagList().join('\n') !== (player.tags || []).join('\n');
   }
 
   function renderNameHistory(player) {
@@ -985,7 +1085,7 @@
 
   function saveModal() {
     if (!activeTag) return;
-    var tags = modalTags.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+    var tags = modalTagList();
 
     DejaVuStorage.updatePlayerFields(activeTag, {
       notes: modalNotes.value,
@@ -1008,7 +1108,7 @@
     if (!confirm('Forget ' + label + ' completely? This cannot be undone.')) return;
 
     DejaVuStorage.deletePlayer(activeTag).then(function () {
-      closeModal();
+      closeModal({ discard: true });
       load();
     }).catch(function (err) {
       modalStatus.textContent = 'Could not delete: ' + err;

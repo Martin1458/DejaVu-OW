@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -92,32 +93,51 @@
       width: 100%;
       border-collapse: collapse;
     }
-    thead th {
+    /* The opaque, sticky layer is the thead: the th's own opacity dims the
+       labels, and on a th background it let scrolled rows show through. */
+    thead {
       position: sticky;
       top: 0;
+      z-index: 1;
       background: var(--surface);
+    }
+    thead th {
       text-align: left;
-      padding: 8px 10px;
+      padding: 8px 6px;
       font-size: 11px;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
       opacity: 0.7;
       cursor: pointer;
       user-select: none;
       white-space: nowrap;
     }
-    thead th:hover {
+    thead th:hover, thead th:focus-within {
       opacity: 1;
     }
+    /* Sort headers and player names are buttons so the keyboard reaches them;
+       these strip the button look. The th and tr click handlers do the work. */
+    .th-btn, .cell-btn {
+      display: inline; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
+      background: none; color: inherit; font: inherit; letter-spacing: inherit;
+      text-transform: inherit; text-align: left; cursor: pointer;
+    }
+    .th-btn:hover, .cell-btn:hover { background: none; }
+    thead th:not([data-key]) { cursor: default; }
+    .cell-btn:hover, .cell-btn:focus-visible { text-decoration: underline; }
     thead th.sorted::after {
       content: attr(data-arrow);
-      margin-left: 4px;
+      margin-left: 3px;
     }
     tbody td {
-      padding: 7px 10px;
+      padding: 7px 6px;
       border-top: 1px solid var(--row-line);
       white-space: nowrap;
     }
+    /* Tight gaps so all twelve columns fit a 1300px window; the outer edges
+       keep their inset. */
+    thead th:first-child, tbody td:first-child { padding-left: 10px; }
+    thead th:last-child, tbody td:last-child { padding-right: 10px; }
     tbody tr:hover {
       background: var(--row-hover);
     }
@@ -190,9 +210,14 @@
       border: 1px solid var(--btn-border);
       border-radius: 4px;
       color: var(--text);
+      font-family: inherit;
       font-size: 12px;
       cursor: pointer;
     }
+    /* Controls default to the browser's own font (Arial), not the window's. */
+    input, select, textarea { font-family: inherit; }
+    /* Ticks and radio dots in the theme's accent instead of Chrome's blue. */
+    input[type=checkbox], input[type=radio] { accent-color: rgb(var(--accent-rgb)); }
     button:hover {
       background: var(--btn-hover);
     }
@@ -276,7 +301,7 @@
       margin-bottom: 0;
     }
     #modal {
-      width: 360px;
+      width: 460px;
       max-height: 80vh;
       overflow-y: auto;
       background: var(--surface);
@@ -307,10 +332,14 @@
       font-size: 16px;
       opacity: 0.6;
     }
-    #modal-close:hover, .modal-close-btn:hover {
+    #modal-close:hover, .modal-close-btn:hover,
+    #modal-close:focus-visible, .modal-close-btn:focus-visible {
       opacity: 1;
       background: transparent;
     }
+    /* The panels take focus when they open (so Tab starts inside them); the
+       panel itself is not a control, so it draws no ring. */
+    #modal:focus, #settings-modal:focus, #themes-modal:focus { outline: none; }
     .modal-section {
       margin-bottom: 14px;
     }
@@ -376,7 +405,7 @@
       border-radius: 3px;
       flex: none;
     }
-    .match-date { opacity: 0.7; width: 140px; flex: none; }
+    .match-date { opacity: 0.7; width: 112px; flex: none; }
     .match-side { width: 80px; flex: none; }
     .match-side.with { color: #7ee787; }
     .match-side.against { color: #ff8a8a; }
@@ -397,6 +426,8 @@
     .match-result.defeat { background: rgba(255, 157, 157, 0.22); color: #ff9d9d; }
     .match-result.draw { background: rgba(236, 217, 138, 0.22); color: #ecd98a; }
     .match-result.unknown { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
+    /* Space between Save and the irreversible Delete under it. */
+    #modal-delete { margin-top: 18px; }
     #modal-status {
       font-size: 11px;
       opacity: 0.65;
@@ -449,8 +480,9 @@
       grid-template-columns: repeat(5, 1fr);
       gap: 8px;
     }
-    .theme-card { position: relative; }
-    .theme-card .lock { position: absolute; top: 4px; right: 4px; }
+    /* Top-aligned, so a card without the tag lines up with its neighbours. */
+    .theme-card { display: flex; flex-direction: column; justify-content: flex-start; }
+    .theme-card .lock { align-self: flex-start; margin-top: 5px; }
     .theme-card, .badge-choice {
       margin: 0;
       padding: 8px;
@@ -591,6 +623,12 @@
     .party-row.open { border-color: rgba(var(--accent-rgb), 0.45); }
     .party-head { display: flex; align-items: center; gap: 12px; padding: 7px 12px; font-size: 12px; cursor: pointer; }
     .party-head:hover { background: var(--row-hover); }
+    .party-toggle {
+      display: flex; align-items: center; gap: 12px; flex: none;
+      width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
+      background: none; color: inherit; font-size: inherit; text-align: left;
+    }
+    .party-toggle:hover { background: none; }
     .party-faces { display: flex; flex: none; width: 78px; }
     .party-face { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid var(--sidebar); margin-left: -7px; }
     .party-face:first-child { margin-left: 0; }
@@ -603,11 +641,14 @@
     .party-record { flex: none; width: 48px; opacity: 0.75; }
     .party-head .winbar { flex: none; width: 90px; }
     .party-rate { flex: none; width: 34px; text-align: right; font-weight: 700; }
-    .party-rate.low-sample { font-weight: 400; opacity: 0.45; }
+    .party-rate.low-sample { font-weight: 400; opacity: 0.6; }
     .party-matches { padding: 4px 10px 8px; }
     .party-more { margin-top: 6px; font-size: 12px; }
     /* graph */
-    .graph-wrap { overflow-x: auto; padding: 8px 0 4px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
+    /* The scale column stays put; only the plot beside it scrolls. */
+    .graph-wrap { display: flex; padding: 8px 0 4px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
+    .graph-axis { flex: none; }
+    .graph-scroll { flex: 1; min-width: 0; overflow-x: auto; }
     .session-svg { display: block; }
     .session-svg .grid { stroke: var(--border-soft); stroke-width: 1; }
     .session-svg .axis { fill: var(--text); opacity: 0.55; font-size: 10px; }
@@ -619,13 +660,23 @@
     .session-svg .hit { fill: transparent; cursor: pointer; }
     .session-svg .bar:hover .hit { fill: rgba(255, 255, 255, 0.05); }
     .session-svg .bar.selected .hit { fill: rgba(var(--accent-rgb), 0.12); }
-    .session-svg .rate-line { fill: none; stroke: var(--accent-text); stroke-width: 2; }
-    .session-svg .rate-dot { fill: var(--accent-text); pointer-events: none; }
+    .session-svg .rate-line { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+    /* A 2px ring of the graph's own background around the line and its
+       points, so they lift off the gridlines and each other. */
+    .session-svg .rate-halo { fill: none; stroke: var(--sidebar); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+    .session-svg .rate-dot { fill: var(--accent-text); stroke: var(--sidebar); stroke-width: 2; pointer-events: none; }
     .graph-legend { display: flex; gap: 14px; padding: 4px 12px 2px; font-size: 11px; opacity: 0.75; }
     .legend-item { display: inline-flex; align-items: center; gap: 5px; }
     .legend-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
     .sw-w { background: #8bf29b; } .sw-l { background: #ff9d9d; } .sw-d { background: #ecd98a; }
     .sw-u { background: rgba(255, 255, 255, 0.25); } .sw-rate { background: var(--accent-text); height: 3px; }
+    /* Rows that open and close (sessions, matches) are buttons for the
+       keyboard; this strips the button look so they read as rows. Their own
+       :hover rules below supply the hover background. */
+    .row-btn {
+      margin: 0; border: 0; border-radius: 0; background: transparent;
+      color: inherit; text-align: left;
+    }
     /* session list */
     .session-row { border: 1px solid var(--border-soft); border-radius: 6px; margin-bottom: 6px; }
     .session-row.open { border-color: var(--border); }
@@ -672,9 +723,9 @@
     <div id="main">
       <div id="main-header">
         <div id="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="sessions" role="tab">Sessions</button>
-          <button class="tab-btn" data-tab="matches" role="tab">Matches</button>
-          <button class="tab-btn" data-tab="players" role="tab">Players</button>
+          <button class="tab-btn active" data-tab="sessions" role="tab" id="tab-btn-sessions" aria-controls="tab-sessions" aria-selected="true">Sessions</button>
+          <button class="tab-btn" data-tab="matches" role="tab" id="tab-btn-matches" aria-controls="tab-matches" aria-selected="false">Matches</button>
+          <button class="tab-btn" data-tab="players" role="tab" id="tab-btn-players" aria-controls="tab-players" aria-selected="false">Players</button>
         </div>
         <div id="header-actions">
           <button id="themes-btn" class="icon-btn text-btn plus-btn" title="DejaVu+ themes and badge"><span id="plus-btn-label">DejaVu+</span></button>
@@ -686,7 +737,7 @@
         <button id="restore-yes">Restore it</button>
         <button id="restore-no">Start fresh</button>
       </div>
-      <div id="tab-sessions" class="tab-panel">
+      <div id="tab-sessions" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-sessions">
         <div class="insights-toolbar">
           <div class="seg" id="sessions-group"></div>
           <div class="seg" id="sessions-range"></div>
@@ -700,7 +751,7 @@
         <div id="session-list"></div>
       </div>
 
-      <div id="tab-matches" class="tab-panel hidden">
+      <div id="tab-matches" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-matches">
         <div class="insights-toolbar">
           <div class="seg" id="matches-group"></div>
           <select id="matches-result" aria-label="Result">
@@ -711,7 +762,7 @@
             <option value="none">No result</option>
           </select>
           <input id="matches-date" type="date" aria-label="Day">
-          <input id="matches-player" type="text" placeholder="Player in the match">
+          <input id="matches-player" type="text" placeholder="Player in the match" aria-label="Player in the match">
           <button id="matches-reset" class="small-btn">Clear filters</button>
         </div>
         <div class="matches-meta">
@@ -722,24 +773,24 @@
         <button id="matches-more" class="hidden">Show more</button>
       </div>
 
-      <div id="tab-players" class="tab-panel hidden">
-      <input id="search" type="text" placeholder="Search name, battle tag, notes or tags">
+      <div id="tab-players" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-players">
+      <input id="search" type="text" placeholder="Search name, battle tag, notes or tags" aria-label="Search players">
       <div id="table-wrap">
         <table>
           <thead>
             <tr>
-              <th data-key="display_name">Name</th>
-              <th data-key="battlenet_tag">Battle Tag</th>
-              <th data-key="encounter_count" title="Matches played with or against them">DejaVu</th>
-              <th data-key="as_teammate_count">Teammate</th>
-              <th data-key="as_enemy_count">Enemy</th>
+              <th data-key="display_name"><button type="button" class="th-btn">Name</button></th>
+              <th data-key="battlenet_tag"><button type="button" class="th-btn">Battle Tag</button></th>
+              <th data-key="encounter_count" title="Matches played with or against them"><button type="button" class="th-btn">DejaVu</button></th>
+              <th data-key="as_teammate_count"><button type="button" class="th-btn">Teammate</button></th>
+              <th data-key="as_enemy_count"><button type="button" class="th-btn">Enemy</button></th>
               <th title="Wins and losses across every match together">W/L total</th>
               <th title="Wins and losses with them on your team">W/L with</th>
               <th title="Wins and losses with them on the enemy team">W/L against</th>
-              <th data-key="kills_on_them" title="Times you killed them">Kills</th>
-              <th data-key="deaths_to_them" title="Times they killed you">Deaths</th>
-              <th data-key="first_seen">First Seen</th>
-              <th data-key="last_seen">Last Seen</th>
+              <th data-key="kills_on_them" title="Times you killed them"><button type="button" class="th-btn">Kills</button></th>
+              <th data-key="deaths_to_them" title="Times they killed you"><button type="button" class="th-btn">Deaths</button></th>
+              <th data-key="first_seen"><button type="button" class="th-btn">First Seen</button></th>
+              <th data-key="last_seen"><button type="button" class="th-btn">Last Seen</button></th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -779,13 +830,13 @@
     </div>
   </div>
   <div id="modal-backdrop" class="hidden">
-    <div id="modal">
+    <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" tabindex="-1">
       <div id="modal-header">
         <div>
           <div id="modal-name"></div>
           <div id="modal-tag" class="tag"></div>
         </div>
-        <button id="modal-close">&times;</button>
+        <button id="modal-close" aria-label="Close">&times;</button>
       </div>
       <div class="modal-section">
         <h3>Your history together</h3>
@@ -796,11 +847,11 @@
         <div id="modal-matches"></div>
       </div>
       <div class="modal-section">
-        <h3>Notes</h3>
+        <h3><label for="modal-notes">Notes</label></h3>
         <textarea id="modal-notes" rows="3" placeholder="e.g. friendly, smurf?"></textarea>
       </div>
       <div class="modal-section">
-        <h3>Tags</h3>
+        <h3><label for="modal-tags">Tags</label></h3>
         <input id="modal-tags" type="text" placeholder="Friend, Good healer">
       </div>
       <div class="modal-section">
@@ -808,17 +859,17 @@
         <div id="modal-names"></div>
       </div>
       <div class="modal-section">
-        <button id="modal-save">Save</button>
+        <button id="modal-save" class="primary">Save</button>
         <button id="modal-delete" class="danger">Delete this player</button>
         <div id="modal-status"></div>
       </div>
     </div>
   </div>
   <div id="settings-backdrop" class="hidden">
-    <div id="settings-modal">
+    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
       <div class="settings-modal-header">
-        <div class="settings-modal-title">Settings</div>
-        <button id="settings-close" class="modal-close-btn">&times;</button>
+        <div class="settings-modal-title" id="settings-title">Settings</div>
+        <button id="settings-close" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
 
       <div class="modal-section">
@@ -897,10 +948,10 @@
     </div>
   </div>
   <div id="themes-backdrop" class="hidden">
-    <div id="themes-modal">
+    <div id="themes-modal" role="dialog" aria-modal="true" aria-labelledby="themes-title" tabindex="-1">
       <div class="settings-modal-header">
-        <div class="settings-modal-title plus-title">DejaVu<span>+</span></div>
-        <button id="themes-close" class="modal-close-btn">&times;</button>
+        <div class="settings-modal-title plus-title" id="themes-title">DejaVu<span>+</span></div>
+        <button id="themes-close" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
 
       <div id="plus-hero">
@@ -916,7 +967,7 @@
         <div id="supporter-status" class="plus-status" role="status" aria-live="polite"></div>
         <button id="supporter-login" hidden>Sign in to Overwolf</button>
         <div id="plus-buy">
-          <select id="supporter-amount">
+          <select id="supporter-amount" aria-label="Plan">
             <option value="7784400">Monthly — EUR 0.99 / month + tax</option>
             <option value="7784396">Yearly — EUR 49.99 / year + tax</option>
           </select>

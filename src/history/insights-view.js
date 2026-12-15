@@ -148,8 +148,9 @@ var DejaVuInsightsView = (function () {
     lastSessions = sessions;
     $('role-stats').textContent = '';
     $('group-stats').textContent = '';
-    if (!data.encounters.length) { graph.textContent = ''; emptyNote(list, NO_DATA); return; }
-    if (!sessions.length) { graph.textContent = ''; emptyNote(list, 'No ' + DejaVuInsights.groupLabel(state.group) + ' sessions in this time range.'); return; }
+    // Nothing to plot: hide the graph's frame too, not just its contents.
+    if (!data.encounters.length) { clearGraph(graph); emptyNote(list, NO_DATA); return; }
+    if (!sessions.length) { clearGraph(graph); emptyNote(list, 'No ' + DejaVuInsights.groupLabel(state.group) + ' sessions in this time range.'); return; }
     renderRecap(recap, sessions[0]);
     renderGraph(graph, sessions.slice().reverse());
     renderRoles();
@@ -164,7 +165,27 @@ var DejaVuInsightsView = (function () {
 
   function redrawRow(id) {
     var old = document.querySelector('.session-row[data-session-id="' + id + '"]');
-    if (old && shownSessions[id]) old.parentNode.replaceChild(sessionRow(shownSessions[id]), old);
+    if (old && shownSessions[id]) swap(old, sessionRow(shownSessions[id]), '.session-head');
+  }
+
+  // Rows redraw by replacing their node; a keyboard user who toggled one keeps
+  // focus on the same control in the new node instead of dropping to <body>.
+  function swap(oldNode, freshNode, focusSelector) {
+    var refocus = oldNode.contains(document.activeElement);
+    oldNode.parentNode.replaceChild(freshNode, oldNode);
+    if (refocus) {
+      var target = freshNode.querySelector(focusSelector);
+      if (target) target.focus();
+    }
+  }
+
+  // A whole row that opens and closes its details: a real button, so Tab and
+  // Enter reach it, styled to look like the row it always was.
+  function rowButton(cls, open) {
+    var b = el('button', cls + ' row-btn');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    return b;
   }
 
   function markBars() {
@@ -375,16 +396,23 @@ var DejaVuInsightsView = (function () {
       who.appendChild(playerLink(tag));
     });
     head.appendChild(who);
-    head.appendChild(el('span', 'party-size', SIZE_NAMES[p.members.length] || (p.members.length + 1) + '-stack'));
-    head.appendChild(el('span', 'party-games', p.matches + (p.matches === 1 ? ' game' : ' games')));
-    head.appendChild(el('span', 'party-record', record(p)));
-    head.appendChild(winbar(p.winRate, true));
+    // The names are buttons of their own and buttons can't nest, so the
+    // keyboard toggle is the stats half of the row. A click anywhere on the
+    // row still toggles it, as before.
+    var toggle = el('button', 'party-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.appendChild(el('span', 'party-size', SIZE_NAMES[p.members.length] || (p.members.length + 1) + '-stack'));
+    toggle.appendChild(el('span', 'party-games', p.matches + (p.matches === 1 ? ' game' : ' games')));
+    toggle.appendChild(el('span', 'party-record', record(p)));
+    toggle.appendChild(winbar(p.winRate, true));
     var rate = el('span', 'party-rate' + (p.matches < LOW_SAMPLE ? ' low-sample' : ''), pct(p.winRate));
     if (p.matches < LOW_SAMPLE) rate.title = 'Only ' + p.matches + ' games together, too few to say much';
-    head.appendChild(rate);
+    toggle.appendChild(rate);
+    head.appendChild(toggle);
     head.addEventListener('click', function () {
       if (state.openParties[p.key]) delete state.openParties[p.key]; else state.openParties[p.key] = true;
-      wrap.parentNode.replaceChild(partyRow(p), wrap);
+      swap(wrap, partyRow(p), '.party-toggle');
     });
     wrap.appendChild(head);
     if (open) {
@@ -395,65 +423,115 @@ var DejaVuInsightsView = (function () {
     return wrap;
   }
 
-  // Bars: match count per session, stacked wins/losses/draws/no result.
-  // Line: win rate on the right-hand axis. Oldest left, newest right.
-  function renderGraph(container, sessions) {
-    var keepScroll = container.firstChild && container.scrollLeft;
-    var atEnd = !container.firstChild || container.scrollLeft + container.clientWidth >= container.scrollWidth - 4;
+  function clearGraph(container) {
     container.textContent = '';
+    container.classList.add('hidden');
+  }
+
+  // Two strips over one date axis, oldest left, newest right: win rate as a
+  // line on top, matches per session as stacked bars (wins, losses, draws,
+  // no result) below. Each strip has its own scale, so nothing reads one
+  // measure against the other's axis. The scale labels sit in a column that
+  // does not scroll, so they stay in view when a long range scrolls sideways.
+  function renderGraph(container, sessions) {
     var NS = 'http://www.w3.org/2000/svg';
-    var BAR = 22, GAP = 12, PAD_L = 30, PAD_R = 36, PAD_T = 12, H = 150, LABEL_H = 22;
+    var old = container.querySelector('.graph-scroll');
+    var keepScroll = old ? old.scrollLeft : 0;
+    var atEnd = !old || old.scrollLeft + old.clientWidth >= old.scrollWidth - 4;
+    container.textContent = '';
+    container.classList.remove('hidden');
+
+    var BAR = 22, GAP = 12, AXIS_W = 40, PAD_L = 6, PAD_R = 8, TOP = 10;
+    var RATE_H = 56, STRIP_GAP = 26, BARS_H = 104, LABEL_H = 22;
+    var rateTop = TOP, barsTop = TOP + RATE_H + STRIP_GAP, barsBottom = barsTop + BARS_H;
+    var height = barsBottom + LABEL_H;
     var maxMatches = Math.max.apply(null, sessions.map(function (s) { return s.stats.matches; }).concat([1]));
-    var width = Math.max(container.clientWidth || 600, PAD_L + PAD_R + sessions.length * (BAR + GAP));
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('width', width);
-    svg.setAttribute('height', PAD_T + H + LABEL_H);
-    svg.setAttribute('class', 'session-svg');
+
+    function svgEl(width, cls) {
+      var s = document.createElementNS(NS, 'svg');
+      s.setAttribute('width', width);
+      s.setAttribute('height', height);
+      s.setAttribute('class', 'session-svg ' + cls);
+      return s;
+    }
     function node(name, attrs, parent) {
       var n = document.createElementNS(NS, name);
       Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
-      (parent || svg).appendChild(n);
+      parent.appendChild(n);
       return n;
     }
-    function y(count) { return PAD_T + H - (count / maxMatches) * H; }
-    function yRate(rate) { return PAD_T + H - rate * H; }
-    // gridlines + axes
-    [0, 0.5, 1].forEach(function (f) {
-      node('line', { x1: PAD_L, x2: width - PAD_R, y1: PAD_T + H - f * H, y2: PAD_T + H - f * H, class: 'grid' });
-      var left = node('text', { x: PAD_L - 6, y: PAD_T + H - f * H + 3, class: 'axis', 'text-anchor': 'end' });
-      left.textContent = Math.round(f * maxMatches);
-      var right = node('text', { x: width - PAD_R + 6, y: PAD_T + H - f * H + 3, class: 'axis rate' });
-      right.textContent = Math.round(f * 100) + '%';
+    function yRate(rate) { return rateTop + RATE_H - rate * RATE_H; }
+    function yBar(count) { return barsBottom - (count / maxMatches) * BARS_H; }
+    // A bar segment whose top corners are rounded by r (the data end); the
+    // baseline end stays square.
+    function barPath(x, y, w, h, r) {
+      return 'M' + x + ',' + (y + h) + 'V' + (y + r) +
+        (r ? 'A' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + y : '') + 'H' + (x + w - r) +
+        (r ? 'A' + r + ',' + r + ' 0 0 1 ' + (x + w) + ',' + (y + r) : '') + 'V' + (y + h) + 'Z';
+    }
+
+    var axis = svgEl(AXIS_W, 'graph-axis');
+    container.appendChild(axis);
+    var scroller = el('div', 'graph-scroll');
+    container.appendChild(scroller);
+    // Fills the strip when the sessions fit and scrolls when they don't. Not
+    // measured: the tab's own scrollbar can appear after this runs, which
+    // left a 10px sideways scroll on a range that fits.
+    var svg = svgEl('100%', 'graph-plot');
+    svg.style.minWidth = (PAD_L + PAD_R + sessions.length * (BAR + GAP)) + 'px';
+    var width = '100%';
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Win rate and matches per session. The Sessions list below has the same numbers.');
+
+    // Scale labels (fixed column) and gridlines (scrolling plot).
+    var halfMatches = Math.round(maxMatches / 2);
+    [[1, '100%'], [0.5, '50%'], [0, '0%']].forEach(function (t) {
+      node('line', { x1: 0, x2: width, y1: yRate(t[0]), y2: yRate(t[0]), class: 'grid' }, svg);
+      node('text', { x: AXIS_W - 6, y: yRate(t[0]) + 3, class: 'axis rate', 'text-anchor': 'end' }, axis).textContent = t[1];
     });
+    [maxMatches, halfMatches, 0].forEach(function (v, i, all) {
+      if (i && v === all[i - 1]) return;
+      node('line', { x1: 0, x2: width, y1: yBar(v), y2: yBar(v), class: 'grid' }, svg);
+      node('text', { x: AXIS_W - 6, y: yBar(v) + 3, class: 'axis', 'text-anchor': 'end' }, axis).textContent = v;
+    });
+
     var points = [];
     var lastLabelX = -100;
     sessions.forEach(function (s, i) {
       var x = PAD_L + GAP / 2 + i * (BAR + GAP);
-      var g = node('g', { class: 'bar' + (state.openSessions[s.id] ? ' selected' : ''), 'data-bar-id': s.id });
-      var title = node('title', {}, g);
-      title.textContent = fmtDay(s.start) + ', ' + fmtTime(s.start) + '\n' + s.stats.matches + ' matches, ' +
+      var g = node('g', { class: 'bar' + (state.openSessions[s.id] ? ' selected' : ''), 'data-bar-id': s.id }, svg);
+      node('title', {}, g).textContent = fmtDay(s.start) + ', ' + fmtTime(s.start) + '\n' + s.stats.matches + ' matches, ' +
         record(s.stats) + ', win rate ' + pct(s.stats.winRate);
+      // The hit area spans both strips, so the bar and its rate point are
+      // one target.
+      node('rect', { x: x - GAP / 2, y: TOP - 6, width: BAR + GAP, height: barsBottom - TOP + 6, class: 'hit' }, g);
+      // Stacked segments with a 2px gap between them, so wins and losses
+      // stay apart even where their colours are hard to tell apart.
+      var segs = [['wins', 'w'], ['losses', 'l'], ['draws', 'd'], ['unknown', 'u']].filter(function (pair) { return s.stats[pair[0]]; });
       var base = 0;
-      [['wins', 'w'], ['losses', 'l'], ['draws', 'd'], ['unknown', 'u']].forEach(function (pair) {
+      segs.forEach(function (pair, k) {
         var n = s.stats[pair[0]];
-        if (!n) return;
-        node('rect', { x: x, y: y(base + n), width: BAR, height: y(base) - y(base + n), class: 'seg-' + pair[1] }, g);
+        var top = yBar(base + n), bottom = yBar(base) - (k ? 2 : 0);
         base += n;
+        var h = bottom - top;
+        if (h <= 0) return;
+        var r = k === segs.length - 1 ? Math.min(4, h) : 0;
+        node('path', { d: barPath(x, top, BAR, h, r), class: 'seg-' + pair[1] }, g);
       });
-      node('rect', { x: x - GAP / 2, y: PAD_T, width: BAR + GAP, height: H, class: 'hit' }, g);
       g.addEventListener('click', function () { selectSession(s.id); });
       if (s.stats.winRate !== null) points.push([x + BAR / 2, yRate(s.stats.winRate)]);
       if (x - lastLabelX >= 48) {
-        var label = node('text', { x: x + BAR / 2, y: PAD_T + H + 15, class: 'axis', 'text-anchor': 'middle' });
-        label.textContent = fmtShortDay(s.start);
+        node('text', { x: x + BAR / 2, y: barsBottom + 15, class: 'axis', 'text-anchor': 'middle' }, svg).textContent = fmtShortDay(s.start);
         lastLabelX = x;
       }
     });
+    var line = points.map(function (p) { return p.join(','); }).join(' ');
     if (points.length > 1) {
-      node('polyline', { points: points.map(function (p) { return p.join(','); }).join(' '), class: 'rate-line' });
+      node('polyline', { points: line, class: 'rate-halo' }, svg);
+      node('polyline', { points: line, class: 'rate-line' }, svg);
     }
-    points.forEach(function (p) { node('circle', { cx: p[0], cy: p[1], r: 3, class: 'rate-dot' }); });
-    container.appendChild(svg);
+    points.forEach(function (p) { node('circle', { cx: p[0], cy: p[1], r: 4, class: 'rate-dot' }, svg); });
+    scroller.appendChild(svg);
     var legend = $('session-graph-legend');
     legend.textContent = '';
     [['w', 'Wins'], ['l', 'Losses'], ['d', 'Draws'], ['u', 'No result'], ['rate', 'Win rate']].forEach(function (pair) {
@@ -462,7 +540,7 @@ var DejaVuInsightsView = (function () {
       item.appendChild(document.createTextNode(pair[1]));
       legend.appendChild(item);
     });
-    container.scrollLeft = atEnd ? container.scrollWidth : keepScroll;
+    scroller.scrollLeft = atEnd ? scroller.scrollWidth : keepScroll;
   }
 
   function selectSession(id) {
@@ -479,7 +557,7 @@ var DejaVuInsightsView = (function () {
   function sessionRow(s) {
     var wrap = el('div', 'session-row' + (state.openSessions[s.id] ? ' open' : ''));
     wrap.setAttribute('data-session-id', s.id);
-    var head = el('div', 'session-head');
+    var head = rowButton('session-head', state.openSessions[s.id]);
     head.appendChild(el('span', 'session-day', fmtDay(s.start)));
     head.appendChild(el('span', 'session-time', fmtTime(s.start) + '–' + fmtTime(s.end)));
     head.appendChild(el('span', 'session-dur', fmtDuration(s.end - s.start)));
@@ -542,7 +620,7 @@ var DejaVuInsightsView = (function () {
 
   function matchRow(enc) {
     var wrap = el('div', 'mrow' + (state.openMatches[enc.encounter_id] ? ' open' : ''));
-    var head = el('div', 'mrow-head');
+    var head = rowButton('mrow-head', state.openMatches[enc.encounter_id]);
     head.appendChild(resultPill(enc.result));
     head.appendChild(heroImg(enc.self_hero, 'hero-icon'));
     head.appendChild(el('span', 'mrow-date', fmtShortDay(enc.timestamp) + ' ' + fmtTime(enc.timestamp)));
@@ -560,7 +638,7 @@ var DejaVuInsightsView = (function () {
       if (state.openMatches[enc.encounter_id]) delete state.openMatches[enc.encounter_id];
       else state.openMatches[enc.encounter_id] = true;
       // Swap just this row so the page keeps its scroll position.
-      if (wrap.parentNode) wrap.parentNode.replaceChild(matchRow(enc), wrap);
+      if (wrap.parentNode) swap(wrap, matchRow(enc), '.mrow-head');
     });
     wrap.appendChild(head);
     if (state.openMatches[enc.encounter_id]) wrap.appendChild(teams(enc, parts));
