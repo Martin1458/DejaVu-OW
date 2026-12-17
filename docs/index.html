@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DejaVu: player history for Overwatch</title>
-  <meta name="description" content="DejaVu remembers every player you meet in Overwatch and shows your history with them when a match starts.">
+  <meta name="description" content="DejaVu remembers every player you meet in Overwatch. When a match starts, the people you've met come first, with your record together.">
   <meta property="og:title" content="DejaVu: player history for Overwatch">
   <meta property="og:description" content="Remember every player you meet. See who you've played with or against before, right when your match starts.">
   <meta property="og:type" content="website">
@@ -39,12 +39,12 @@
         <div>
           <span class="eyebrow">For Overwatch, on Overwolf</span>
           <h1>Remember every player you meet</h1>
-          <p class="lede">DejaVu shows who you've played with or against before, right when your match starts.</p>
+          <p class="lede">When your match starts, DejaVu shows who you've met before and how it went.</p>
           <span class="button pending" data-store-link>Coming soon to Overwolf</span>
         </div>
         <div class="hero-shot">
-          <img src="assets/overlay.png" width="800" height="760"
-               alt="In-match overlay showing past encounters, records, and heroes for each player">
+          <img src="assets/overlay.png" width="800" height="491"
+               alt="In-match overlay: two players met before at the top with their record, the new players below">
         </div>
       </div>
     </div>
@@ -52,11 +52,11 @@
     <section class="band" style="--i:1">
       <div class="wrap">
         <h2>What you see in every match</h2>
-        <p class="section-intro">When a match starts, the overlay lists everyone in your lobby and what you know about them.</p>
+        <p class="section-intro">The overlay puts the people you've met first. New faces share a line at the bottom, and every enemy keeps a row so you can follow your kills and deaths.</p>
         <div class="facts">
           <div class="fact">
             <h3>How often</h3>
-            <p>How many times you've played together, and how long ago it was.</p>
+            <p>How many times you've played together, how long ago, and on which side.</p>
           </div>
           <div class="fact">
             <h3>Your record</h3>
@@ -67,8 +67,8 @@
             <p>The hero they played last time, and the hero they play most.</p>
           </div>
           <div class="fact">
-            <h3>Kills and deaths</h3>
-            <p>Between you and them, in this match and across every match.</p>
+            <h3>Your notes</h3>
+            <p>The tags and notes you wrote about them, right next to their name.</p>
           </div>
         </div>
       </div>
@@ -84,8 +84,8 @@
             <p>Get it from the Overwolf app store.</p>
           </div>
           <div class="step">
-            <h3>Pick what to save</h3>
-            <p>Choose a detail level the first time you launch Overwatch. It takes a few seconds.</p>
+            <h3>Pick your overlay</h3>
+            <p>The first time you launch Overwatch, choose the full or compact overlay and how much to save. It takes a few seconds.</p>
           </div>
           <div class="step">
             <h3>Play</h3>
@@ -100,53 +100,83 @@
 
         <div class="feature">
           <div class="feature-text">
+            <h2>Full table or compact</h2>
+            <p>The full overlay is a table with every stat. All enemies stay in it, so you can follow your kills and deaths against them.</p>
+            <p>The compact one shows only the people you've met, with your record in words, and fits everyone else on two lines.</p>
+            <p>Switch at any time in Settings. Press <kbd>Alt+J</kbd> during a match to tuck the overlay into a small corner badge.</p>
+          </div>
+          <div class="feature-shot narrow overlay-shot">
+            <img src="assets/overlay-compact.png" width="480" height="360" loading="lazy"
+                 alt="Compact overlay: two players met before, described in words, and the new players on two lines">
+          </div>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h2>Every session at a glance</h2>
+            <p>Matches less than an hour apart make a session. The graph shows each one: wins go up, losses go down.</p>
+            <p>Your latest session sits on top with your heroes and everyone from your last match, so you can tag someone while you still remember them.</p>
+            <p>The Matches tab lists every match, with filters and both teams one click away.</p>
+          </div>
+          <div class="feature-shot">
+            <img src="assets/sessions.png" width="958" height="680" loading="lazy"
+                 alt="Sessions tab with the latest session, a graph of wins and losses per session, and the session list">
+          </div>
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
             <h2>Your whole player history</h2>
-            <p>Press <kbd>Alt+H</kbd> to see everyone you've ever met. Search by name or battle tag.</p>
-            <p>Check who you team up with most, who you face most, who you've killed most, and who has killed you most.</p>
+            <p>Press <kbd>Alt+H</kbd> to see everyone you've met. It opens on the people you've met more than once, and a search covers everyone, notes and tags included.</p>
+            <p>The sidebar keeps your regulars and your rivals one click away.</p>
           </div>
           <div class="feature-shot">
             <img src="assets/history.png" width="958" height="680" loading="lazy"
-                 alt="Player history window with a searchable list and leaderboards">
+                 alt="Players tab listing people met before, with games together, records and kills">
           </div>
         </div>
 
         <div class="feature flip">
           <div class="feature-text">
             <h2>Notes on players worth remembering</h2>
-            <p>Open any player to add notes and tags.</p>
-            <p>See your record together, your current streak, and every name they've used.</p>
+            <p>Open any player to add tags and a note. They save by themselves, and the overlay shows them the next time you meet.</p>
+            <p>See your record together, your current streak, your last matches and every name they've used.</p>
           </div>
           <div class="feature-shot">
             <img src="assets/player-notes.png" width="958" height="680" loading="lazy"
-                 alt="Player details with notes, tags, record together, and past names">
+                 alt="Player details with tags, a note, the record together and recent matches">
           </div>
         </div>
 
         <div class="feature">
           <div class="feature-text">
             <h2>You choose what's saved</h2>
-            <p>Pick a detail level when you first start. You can change it at any time.</p>
+            <p>Pick a level when you first start. You can change it at any time, and Settings lets you turn any overlay column on or off.</p>
             <ul class="tiers">
-              <li><span><strong>Basic:</strong> who you met, and when</span><span>~0.6 MB / 100 matches</span></li>
-              <li><span><strong>Standard:</strong> also results and heroes</span><span>~0.9 MB / 100 matches</span></li>
-              <li><span><strong>Full:</strong> also kills and deaths</span><span>~0.9 MB / 100 matches</span></li>
+              <li><span><strong>Basic:</strong> who you met, how often, and when</span><span>about 0.4 MB / 100 matches</span></li>
+              <li><span><strong>Full:</strong> also results, heroes, kills and deaths</span><span>about 0.6 MB / 100 matches</span></li>
             </ul>
           </div>
           <div class="feature-shot narrow">
             <img src="assets/onboarding.png" width="560" height="660" loading="lazy"
-                 alt="Welcome screen for choosing how much DejaVu saves">
+                 alt="Welcome screen with the two overlay layouts and the two saving levels">
           </div>
         </div>
 
-        <div class="feature flip">
+        <div class="feature flip" id="plus">
           <div class="feature-text">
-            <h2>Show only what you care about</h2>
-            <p>Turn any overlay column on or off at any time.</p>
-            <p>Press <kbd>Alt+H</kbd> and click the gear to open settings. Press <kbd>Alt+J</kbd> during a match to hide or show the overlay.</p>
+            <h2>DejaVu+</h2>
+            <p>An optional subscription for players who want more. Everything above stays free.</p>
+            <ul class="perks">
+              <li><strong>Smart overlay:</strong> it waits as the badge and opens once the lobby has loaded, or only when someone you've met is in it.</li>
+              <li><strong>Role stats:</strong> your win rate, K/D and heroes as Tank, Damage and Support.</li>
+              <li><strong>Group stats:</strong> how you do solo, as a duo, trio or stack, and with each of your friend groups.</li>
+              <li><strong>9 colour themes</strong> for History and the overlay, and the Pa&#353;&#237;k badge.</li>
+            </ul>
           </div>
           <div class="feature-shot">
-            <img src="assets/settings.png" width="958" height="820" loading="lazy"
-                 alt="Settings for detail level and overlay columns">
+            <img src="assets/stats.png" width="958" height="680" loading="lazy"
+                 alt="Stats tab with win rate per role, record by group size and a list of friend groups">
           </div>
         </div>
 
@@ -163,12 +193,12 @@
             <p>Everything DejaVu saves is stored locally. Nothing is uploaded.</p>
           </div>
           <div>
-            <h3>No account</h3>
-            <p>There's nothing to sign up for and nothing to log in to.</p>
+            <h3>No sign-up</h3>
+            <p>The app needs no account. DejaVu+ uses your Overwolf account to check your subscription, and your history is never sent.</p>
           </div>
           <div>
-            <h3>Yours to keep or erase</h3>
-            <p>Export your history to a file, import it again, or erase it whenever you want.</p>
+            <h3>Backed up, yours to erase</h3>
+            <p>A backup is saved after every match. Export your history to a file, import it again, or erase it whenever you want.</p>
           </div>
         </div>
       </div>
@@ -190,12 +220,22 @@
 
         <details>
           <summary>How much space does it use?</summary>
-          <p>Less than 1 MB per 100 matches, even on the Full setting.</p>
+          <p>About 0.6 MB per 100 matches on Full, and 0.4 MB on Basic. Each of the three automatic backups takes about the same again.</p>
         </details>
 
         <details>
           <summary>Can I back up my history?</summary>
-          <p>Yes. Open your history with <kbd>Alt+H</kbd> and use Export as JSON. Import from JSON brings it back.</p>
+          <p>It's done for you. After every match DejaVu saves a backup to Documents\DejaVu-OW\backups and keeps the last three. If you reinstall, it offers to restore the newest one. In History, Settings &rarr; Data also exports to a file and imports it back.</p>
+        </details>
+
+        <details>
+          <summary>Full or compact overlay, which should I pick?</summary>
+          <p>Full if you like to follow your kills and deaths against every enemy. Compact if you only want to know who you've met, in as little space as possible. You can switch in Settings at any time.</p>
+        </details>
+
+        <details>
+          <summary>What does DejaVu+ cost?</summary>
+          <p>EUR 0.99 a month or EUR 49.99 a year, plus tax, through Overwolf. It renews until you cancel. Tracking, history, notes, Sessions, Matches and the overlay are free.</p>
         </details>
 
         <details>
@@ -216,7 +256,21 @@
         <p class="section-intro">What changed in each build.</p>
 
         <article>
-          <h3>0.5.0 <span class="release-date">Upcoming</span></h3>
+          <h3>0.5.5 <span class="release-date">18 December 2026</span></h3>
+          <ul>
+            <li>Choose a <strong>full or compact overlay</strong>. Both put the people you've met first. The full table keeps every enemy so you can follow your kills and deaths, and leaves out columns nobody in the lobby has anything for.</li>
+            <li>A new <strong>session graph</strong>: wins up, losses down, with your win rate in one sentence. Your last match's players sit on top, two clicks from a tag.</li>
+            <li><strong>Players</strong> opens on the people you've met again, with six clear columns instead of twelve. Tags and notes save by themselves.</li>
+            <li>Role and group stats moved to their own <strong>Stats</strong> tab.</li>
+            <li>Two saving levels instead of three, each showing about how much space it takes. Standard is now part of Full.</li>
+            <li>Names use the battletag's spelling instead of capitals, and abandoned lobbies no longer count as matches.</li>
+            <li>Settings has sections, hints match the app's colours, and History stays tidy on big screens.</li>
+            <li>Fixed: saving a note could bring back game modes you had turned off, and Sessions jumped to the top when you came back to the window.</li>
+          </ul>
+        </article>
+
+        <article>
+          <h3>0.5.0 <span class="release-date">11 December 2026</span></h3>
           <ul>
             <li>History opens on new <strong>Sessions</strong> and <strong>Matches</strong> tabs. Sessions shows each play session's matches and win rate on a graph, with a recap of your latest session and your best and worst teammates. Matches lists every match with filters, and both teams one click away.</li>
             <li>A Quick Play / Competitive / Other switch keeps Deathmatch and Arcade out of your win rate.</li>

@@ -11,22 +11,6 @@
 (function () {
   var GAME_ID = 10844;
 
-  // Measured against the real record shapes in storage.js (2026-09-11), not
-  // guessed: a players row serializes to ~378 bytes, an encounters row to
-  // ~102, an encounter_participants row to ~120, times ~1.8 for IndexedDB's
-  // structured-clone and index overhead, over a 12-slot lobby.
-  //
-  // The number that matters for the recommendation is that Full costs the
-  // SAME as Standard: handleKillFeed only bumps counters on players rows that
-  // Standard already writes (match-session.js line ~144), so raising Standard
-  // to Full adds no rows at all. Showing the two identical figures side by
-  // side is the honest version of "go for Full".
-  var SIZE_PER_100_MATCHES = {
-    basic: '~0.6 MB per 100 matches',
-    standard: '~0.9 MB per 100 matches',
-    full: '~0.9 MB per 100 matches'
-  };
-
   // What the radios are showing right now, which is deliberately NOT the same
   // as what's stored. Full is pre-selected as the recommendation, but nothing
   // is written until the user actually acts (picks a tier, or presses Start) —
@@ -64,8 +48,8 @@
     // been committed.
     var tier = selectedTier || DejaVuSettings.getDetailLevel();
     document.querySelectorAll('[data-toggle-row]').forEach(function (rowEl) {
-      var requires = rowEl.getAttribute('data-requires'); // absent, 'standard', or 'full'
-      var available = !requires ? true : (requires === 'full' ? tier === 'full' : tier !== 'basic');
+      var requires = rowEl.getAttribute('data-requires'); // absent, or 'full'
+      var available = !requires || tier === 'full';
       rowEl.classList.toggle('disabled', !available);
       var cb = rowEl.querySelector('input[data-toggle]');
       if (cb) cb.disabled = !available;
@@ -80,7 +64,7 @@
 
   function initTierPicker() {
     document.querySelectorAll('.tier-size').forEach(function (el) {
-      el.textContent = SIZE_PER_100_MATCHES[el.getAttribute('data-size')] || '';
+      el.textContent = DejaVuSettings.LEVEL_SIZES[el.getAttribute('data-size')] || '';
     });
 
     // Pre-select Full as the recommendation. This screen only ever runs while
@@ -167,6 +151,12 @@
     DejaVuFileLog.init('onboarding');
     logDiag('onboarding window shown');
 
+    // Themes other than the default need DejaVu+, which this window doesn't
+    // check, so this is the default one in practice.
+    DejaVuThemes.apply(DejaVuSettings.getEffectiveTheme());
+    DejaVuLayoutPicker.mount(document.getElementById('layout-picker'), function (id) {
+      logDiag('overlay layout -> ' + id);
+    });
     initRestoreOffer();
     initTierPicker();
     initOverlayTogglePicker();

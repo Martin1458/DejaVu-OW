@@ -8,7 +8,13 @@
 
 var DejaVuSettings = (function () {
   var KEY_DETAIL_LEVEL = 'dejavu.detailLevel';
-  var VALID_LEVELS = ['basic', 'standard', 'full'];
+  // Two levels since 0.5.x. There used to be a "standard" between them: the same
+  // rows as Full without your kills and deaths, so it saved no space. Anyone who
+  // still has it stored is on Full (see getDetailLevel).
+  var VALID_LEVELS = ['basic', 'full'];
+  // Measured on a real history (387 matches, 4,361 players, December 2026), as
+  // the size of one backup. The live database compresses to a little less.
+  var LEVEL_SIZES = { basic: 'about 0.4 MB per 100 matches', full: 'about 0.6 MB per 100 matches' };
   var DEFAULT_LEVEL = 'basic';
 
   // Independent of detail level (which controls what's *saved*): these control
@@ -18,12 +24,12 @@ var DejaVuSettings = (function () {
   // or reset on its own. All default to true — existing behavior is unchanged
   // until someone opts out.
   var OVERLAY_TOGGLE_KEYS = {
-    showLastHero: 'dejavu.overlay.showLastHero',     // faded last-played-hero icon (Standard+)
+    showLastHero: 'dejavu.overlay.showLastHero',     // last-played-hero icon (Full)
     showLifetimeKD: 'dejavu.overlay.showLifetimeKD', // "You – Them" lifetime kills/deaths line (Full)
     showMatchKD: 'dejavu.overlay.showMatchKD',       // this match's own K/D against them (Full)
-    showRecord: 'dejavu.overlay.showRecord',         // contextual teammate/enemy W-L record (Standard+)
+    showRecord: 'dejavu.overlay.showRecord',         // W-L record, as teammates and as opponents (Full)
     showRecency: 'dejavu.overlay.showRecency',       // "N matches ago / X days ago" (any tier — uses last_seen + the match counter below)
-    showMostPlayedHero: 'dejavu.overlay.showMostPlayedHero', // hero they've picked most often overall, not just last time (Standard+)
+    showMostPlayedHero: 'dejavu.overlay.showMostPlayedHero', // hero they've picked most often overall, not just last time (Full)
     showNotes: 'dejavu.overlay.showNotes'            // your own notes and tags on them, written in the History window (any tier)
   };
 
@@ -116,6 +122,7 @@ var DejaVuSettings = (function () {
     } catch (e) {
       console.warn('[DejaVuSettings] localStorage read failed', e);
     }
+    if (value === 'standard') return 'full';
     return VALID_LEVELS.indexOf(value) !== -1 ? value : DEFAULT_LEVEL;
   }
 
@@ -153,6 +160,31 @@ var DejaVuSettings = (function () {
       console.warn('[DejaVuSettings] localStorage write failed', e);
     }
     markSetupComplete();
+  }
+
+  // How the open overlay is laid out:
+  //   full    - the table: everyone you've met plus the whole enemy team, with
+  //             new teammates in one line under it (the default)
+  //   compact - only people you've met, and everyone else in two short lines
+  var KEY_OVERLAY_LAYOUT = 'dejavu.overlay.layout';
+  var OVERLAY_LAYOUTS = ['full', 'compact'];
+
+  function getOverlayLayout() {
+    try {
+      var value = localStorage.getItem(KEY_OVERLAY_LAYOUT);
+      return OVERLAY_LAYOUTS.indexOf(value) !== -1 ? value : 'full';
+    } catch (e) {
+      return 'full';
+    }
+  }
+
+  function setOverlayLayout(layout) {
+    if (OVERLAY_LAYOUTS.indexOf(layout) === -1) return;
+    try {
+      localStorage.setItem(KEY_OVERLAY_LAYOUT, layout);
+    } catch (e) {
+      console.warn('[DejaVuSettings] localStorage write failed', e);
+    }
   }
 
   // Game modes left out of stats (see common/game-modes.js). One JSON array
@@ -300,6 +332,7 @@ var DejaVuSettings = (function () {
     getOpenMode: getOpenMode,
     setOpenMode: setOpenMode,
     VALID_LEVELS: VALID_LEVELS,
+    LEVEL_SIZES: LEVEL_SIZES,
     OVERLAY_TOGGLE_KEYS: Object.keys(OVERLAY_TOGGLE_KEYS),
     getExcludedModes: getExcludedModes,
     setModeCounted: setModeCounted,
@@ -307,6 +340,8 @@ var DejaVuSettings = (function () {
     setDetailLevel: setDetailLevel,
     getOverlayToggle: getOverlayToggle,
     setOverlayToggle: setOverlayToggle,
+    getOverlayLayout: getOverlayLayout,
+    setOverlayLayout: setOverlayLayout,
     getTotalMatchesPlayed: getTotalMatchesPlayed,
     incrementTotalMatchesPlayed: incrementTotalMatchesPlayed,
     isOverlayMovable: isOverlayMovable,

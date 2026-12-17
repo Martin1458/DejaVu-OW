@@ -1,14 +1,33 @@
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>DejaVu - OW (welcome)</title>
   <style>
+    /* The same variables as History, set by common/themes.js; these are the
+       default theme, in case that file fails to load. */
+    :root {
+      color-scheme: dark;
+      --bg: #17151f;
+      --surface: #1e1b28;
+      --input: #221f2e;
+      --border: #383349;
+      --border-soft: #2a2636;
+      --row-hover: #201c2b;
+      --btn: #2a2540;
+      --btn-border: #3b3454;
+      --btn-hover: #352e50;
+      --accent-rgb: 255, 196, 77;
+      --accent-text: #ffd27a;
+      --text: #eee;
+    }
     html, body {
       margin: 0;
       padding: 0;
-      background: #1b1826;
-      color: #f4f4f6;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
       font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 13px;
       overflow: hidden;
     }
     #panel {
@@ -20,45 +39,88 @@
       flex-direction: column;
     }
     h1 {
-      font-size: 17px;
+      font-size: 20px;
+      line-height: 1.2;
       margin: 0 0 4px 0;
     }
     #lede {
-      font-size: 12px;
       line-height: 1.5;
-      color: rgba(244, 244, 246, 0.75);
-      margin: 0 0 14px 0;
+      margin: 0 0 12px 0;
+      opacity: 0.85;
     }
     #scroll {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
-      margin-right: -8px;
-      padding-right: 8px;
+      margin-right: -10px;
+      padding-right: 10px;
     }
     .section {
       margin-bottom: 16px;
     }
     #restore-offer {
       padding: 10px 12px;
-      border: 1px solid rgba(255, 196, 77, 0.45);
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
       border-radius: 6px;
-      background: rgba(255, 196, 77, 0.1);
+      background: rgba(var(--accent-rgb), 0.1);
     }
     .restore-text {
-      font-size: 12px;
       line-height: 1.5;
       margin-bottom: 8px;
     }
     .section h2 {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: rgba(244, 244, 246, 0.55);
+      font-size: 13px;
+      font-weight: 600;
       margin: 0 0 8px 0;
+    }
+    /* The two keys worth remembering, before anything there is to choose. */
+    #keys {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    #keys > div {
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--surface);
+      line-height: 1.45;
+    }
+    kbd {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 1px 7px;
+      background: var(--btn);
+      border: 1px solid var(--btn-border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 13px;
       font-weight: 600;
     }
-    /* Same shape as the Settings modal's rows in history.html, so the two
-       screens read as one app and the tier-gating below behaves identically. */
+    /* Same shape as the Saving section of History's Settings, so the two
+       screens read as one app. */
+    .tier-card {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 2px 8px;
+      align-items: baseline;
+      padding: 8px 12px;
+      margin-bottom: 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tier-card:hover { background: var(--row-hover); }
+    .tier-card.selected {
+      border-color: rgb(var(--accent-rgb));
+      box-shadow: 0 0 0 1px rgb(var(--accent-rgb));
+      margin-inline: 1px;
+    }
+    .tier-card-name { font-weight: 600; }
+    .tier-card-name span { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: 0.75; }
+    .tier-size { font-size: 12px; opacity: 0.7; white-space: nowrap; }
+    .tier-card-desc { grid-column: 2 / -1; font-size: 12px; line-height: 1.45; opacity: 0.8; }
     .tier-row {
       display: flex;
       align-items: center;
@@ -70,142 +132,52 @@
       opacity: 0.4;
     }
     .hint {
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.45;
-      color: rgba(244, 244, 246, 0.55);
+      opacity: 0.7;
       margin-top: 4px;
     }
-    .tier-card {
-      display: block;
-      border: 1px solid #3b3454;
-      border-radius: 5px;
-      padding: 8px 10px;
-      margin-bottom: 6px;
-      cursor: pointer;
-      background: #221d33;
-    }
-    .tier-card:hover {
-      background: #29233d;
-    }
-    .tier-card.selected {
-      border-color: #6f7fd0;
-      background: #2b2a4a;
-    }
-    .tier-card-top {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-      font-size: 12px;
-    }
-    .tier-card-name {
-      font-weight: 600;
-    }
-    .tier-size {
-      margin-left: auto;
-      font-size: 11px;
-      color: rgba(244, 244, 246, 0.5);
-      white-space: nowrap;
-    }
-    .tier-card-desc {
-      font-size: 11px;
-      line-height: 1.45;
-      color: rgba(244, 244, 246, 0.6);
-      margin-top: 3px;
-      margin-left: 20px;
-    }
-    .badge {
-      font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      background: #4a5a94;
-      color: #eaeeff;
-      border-radius: 3px;
-      padding: 2px 5px;
-      font-weight: 600;
-    }
-    /* The "where are the settings" illustration: a miniature of the history
-       window's own header, so the gear the user is told to look for is the
-       same glyph in the same corner they will actually see. */
-    #settings-demo {
-      border: 1px solid #3b3454;
-      border-radius: 5px;
-      background: #221d33;
-      padding: 0;
-      overflow: hidden;
-    }
-    #demo-titlebar {
-      display: flex;
-      align-items: center;
-      padding: 7px 9px;
-      background: #1a1628;
-      border-bottom: 1px solid #322b49;
-      font-size: 11px;
-    }
-    #demo-title {
-      font-weight: 600;
-      color: rgba(244, 244, 246, 0.8);
-    }
-    #demo-gear {
-      margin-left: auto;
-      width: 20px;
-      height: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 3px;
-      background: #4a5a94;
-      color: #fff;
-      font-size: 13px;
-      box-shadow: 0 0 0 3px rgba(74, 90, 148, 0.35);
-    }
-    #demo-body {
-      padding: 8px 9px 9px 9px;
-      font-size: 11px;
-      line-height: 1.5;
-      color: rgba(244, 244, 246, 0.6);
-    }
-    kbd {
-      background: #322b49;
-      border: 1px solid #453c63;
-      border-bottom-width: 2px;
-      border-radius: 3px;
-      padding: 1px 5px;
-      font-family: inherit;
-      font-size: 10px;
-      color: #f4f4f6;
+    details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+    details > summary:hover { text-decoration: underline; }
+    details > div { padding: 4px 0 0 2px; }
+    input[type=checkbox], input[type=radio] { accent-color: rgb(var(--accent-rgb)); }
+    ::-webkit-scrollbar { width: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(var(--accent-rgb), 0.28);
+      border: 3px solid transparent; border-radius: 10px; background-clip: padding-box;
     }
     #footer {
       padding-top: 12px;
-      border-top: 1px solid #2c2640;
+      border-top: 1px solid var(--border-soft);
       display: flex;
       align-items: center;
-      gap: 8px;
-    }
-    #footer-note {
-      font-size: 11px;
-      color: rgba(244, 244, 246, 0.45);
-      flex: 1;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
     }
     button {
       box-sizing: border-box;
       padding: 8px 16px;
-      background: #2a2540;
-      border: 1px solid #3b3454;
+      background: var(--btn);
+      border: 1px solid var(--btn-border);
       border-radius: 4px;
-      color: #eee;
-      font-size: 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
       cursor: pointer;
     }
     button:hover {
-      background: #352e50;
+      background: var(--btn-hover);
     }
     button.primary {
-      background: #35406b;
-      border-color: #4a5a94;
+      flex: none;
+      background: rgba(var(--accent-rgb), 0.22);
+      border-color: rgba(var(--accent-rgb), 0.6);
       font-weight: 600;
     }
     button.primary:hover {
-      background: #3f4c80;
+      background: rgba(var(--accent-rgb), 0.32);
     }
   </style>
 </head>
@@ -221,105 +193,84 @@
         <button id="restore-yes" type="button">Restore my history</button>
         <div id="restore-status" class="hint"></div>
       </div>
+      <div id="keys">
+        <div><kbd id="kbd-overlay">Alt+J</kbd>hides or shows the overlay during a match</div>
+        <div><kbd id="kbd-history">Alt+H</kbd>opens your history and settings</div>
+      </div>
+
+      <div class="section">
+        <h2>Pick your overlay</h2>
+        <div id="layout-picker"></div>
+      </div>
+
       <div class="section">
         <h2>What DejaVu remembers</h2>
 
         <label class="tier-card" data-tier="basic">
-          <div class="tier-card-top">
-            <input type="radio" name="tier" value="basic">
-            <span class="tier-card-name">Basic</span>
-            <span class="tier-size" data-size="basic"></span>
-          </div>
-          <div class="tier-card-desc">Who you played with or against, and when.</div>
-        </label>
-
-        <label class="tier-card" data-tier="standard">
-          <div class="tier-card-top">
-            <input type="radio" name="tier" value="standard">
-            <span class="tier-card-name">Standard</span>
-            <span class="tier-size" data-size="standard"></span>
-          </div>
-          <div class="tier-card-desc">Also match results, who was in each match, and the heroes they played.</div>
+          <input type="radio" name="tier" value="basic">
+          <span class="tier-card-name">Basic</span>
+          <span class="tier-size" data-size="basic"></span>
+          <span class="tier-card-desc">Only who you played with or against, how often, and when.</span>
         </label>
 
         <label class="tier-card" data-tier="full">
-          <div class="tier-card-top">
-            <input type="radio" name="tier" value="full">
-            <span class="tier-card-name">Full</span>
-            <span class="badge">Recommended</span>
-            <span class="tier-size" data-size="full"></span>
-          </div>
-          <div class="tier-card-desc">Also your kills and deaths against each player. Takes up no more space than Standard, and it is what makes the K/D columns work.</div>
+          <input type="radio" name="tier" value="full">
+          <span class="tier-card-name">Full<span>recommended</span></span>
+          <span class="tier-size" data-size="full"></span>
+          <span class="tier-card-desc">Everything: match results, who was in each match, the heroes they played, and your kills and deaths against them.</span>
         </label>
 
-        <div class="hint">Everything stays on this PC. Nothing is uploaded. You can change or erase it at any time.</div>
+        <div class="hint">Everything stays on this PC. Nothing is uploaded.</div>
       </div>
 
-      <div class="section">
-        <h2>What the overlay shows</h2>
-        <div class="hint" style="margin-top: 0; margin-bottom: 6px;">Greyed-out rows need a higher setting above. Your choice is saved either way.</div>
-
-        <div class="tier-row" data-toggle-row="showRecency">
-          <label><input type="checkbox" data-toggle="showRecency"> When you last played together</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showNotes">
-          <label><input type="checkbox" data-toggle="showNotes"> Your notes and tags on them</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showRecord" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showRecord"> Win/loss record, as teammates and as opponents</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showLastHero" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showLastHero"> Hero they played last time</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showMostPlayedHero" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showMostPlayedHero"> Hero they play most often</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showLifetimeKD" data-requires="full">
-          <label><input type="checkbox" data-toggle="showLifetimeKD"> Kills and deaths against them, all time</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showMatchKD" data-requires="full">
-          <label><input type="checkbox" data-toggle="showMatchKD"> Kills and deaths against them, this match</label>
-        </div>
-      </div>
-
-      <div class="section">
-        <h2>Moving the overlay</h2>
-        <div class="tier-row">
-          <label><input type="checkbox" id="overlay-movable"> Let me drag the overlay in game</label>
-        </div>
-        <div class="hint">While this is on, you can drag the overlay and its corner badge wherever you like, and they stay there. While it is off, clicks pass straight through to the game.</div>
-      </div>
-
-      <div class="section">
-        <h2>Changing this later</h2>
-        <div id="settings-demo">
-          <div id="demo-titlebar">
-            <span id="demo-title">Known players</span>
-            <span id="demo-gear">&#9881;</span>
+      <details class="section">
+        <summary>Customise what the overlay shows</summary>
+        <div>
+          <div class="hint" style="margin-top: 0; margin-bottom: 6px;">Greyed-out rows need the Full level above. Your choice is saved either way.</div>
+          <div class="tier-row" data-toggle-row="showRecency">
+            <label><input type="checkbox" data-toggle="showRecency"> When you last played together</label>
           </div>
-          <div id="demo-body">
-            Press <kbd id="kbd-history">Alt+H</kbd> to open or close your player history, then click the <b>&#9881;</b> for these same settings.
-            <br>Press <kbd id="kbd-overlay">Alt+J</kbd> during a match to hide or show the overlay.
+          <div class="tier-row" data-toggle-row="showNotes">
+            <label><input type="checkbox" data-toggle="showNotes"> Your notes and tags on them</label>
           </div>
+          <div class="tier-row" data-toggle-row="showRecord" data-requires="full">
+            <label><input type="checkbox" data-toggle="showRecord"> Win/loss record, as teammates and as opponents</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showLastHero" data-requires="full">
+            <label><input type="checkbox" data-toggle="showLastHero"> Hero they played last time</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showMostPlayedHero" data-requires="full">
+            <label><input type="checkbox" data-toggle="showMostPlayedHero"> Hero they play most often</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showLifetimeKD" data-requires="full">
+            <label><input type="checkbox" data-toggle="showLifetimeKD"> Kills and deaths against them, all time</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showMatchKD" data-requires="full">
+            <label><input type="checkbox" data-toggle="showMatchKD"> Kills and deaths against them, this match</label>
+          </div>
+          <div class="tier-row">
+            <label><input type="checkbox" id="overlay-movable"> Let me drag the overlay in game</label>
+          </div>
+          <div class="hint">While dragging is on, the overlay takes the mouse. While it is off, clicks pass straight through to the game.</div>
         </div>
-      </div>
+      </details>
     </div>
 
     <div id="footer">
-      <!-- Empty on purpose: this is the flex spacer that right-aligns the
-           button. It used to repeat the "change it any time" line from the
-           section above, which already says it once. -->
-      <span id="footer-note"></span>
+      <span>You can change all of this later in Settings.</span>
       <button id="start-btn" class="primary">Start playing</button>
     </div>
   </div>
   <script src="../common/hotkeys.js"></script>
+  <script src="../common/themes.js"></script>
   <script src="../background/file-logger.js"></script>
   <script src="../background/settings.js"></script>
   <script src="../common/game-modes.js"></script>
   <script src="../background/storage.js"></script>
   <script src="../background/backup.js"></script>
   <script src="../background/window-utils.js"></script>
+  <script src="../overlay/hero-icons.js"></script>
+  <script src="../common/layout-picker.js"></script>
   <script src="onboarding.js"></script>
 </body>
 </html>

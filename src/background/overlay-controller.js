@@ -128,6 +128,11 @@ var DejaVuOverlayController = (function () {
   // stylesheet as well as the window here.
   var OVERLAY_WIDTH = 800;
   var OVERLAY_HEIGHT = 950;
+  // The compact layout has no columns, so its window is narrower. That matters
+  // when the overlay is draggable: the window, not the panel, is what has to
+  // stay on screen, and 800px of mostly empty window could not reach the right
+  // edge.
+  var COMPACT_WIDTH = 480;
 
   // The badge's own shape. The window itself has to shrink and move, not just
   // its contents: an 800x950 window parked in the corner would put its
@@ -168,7 +173,8 @@ var DejaVuOverlayController = (function () {
     // corner for good — otherwise the next toggle would snap it back and the
     // drag would look like it did nothing.
     var saved = DejaVuSettings.getOverlayPosition(mode);
-    var width = collapsed ? COLLAPSED_WIDTH : OVERLAY_WIDTH;
+    var width = collapsed ? COLLAPSED_WIDTH :
+      DejaVuSettings.getOverlayLayout() === 'compact' ? COMPACT_WIDTH : OVERLAY_WIDTH;
     var height = collapsed ? COLLAPSED_HEIGHT : OVERLAY_HEIGHT;
 
     DejaVuWindows.ensureSize(OVERLAY_WINDOW, width, height, function () {
@@ -271,7 +277,7 @@ var DejaVuOverlayController = (function () {
     var state = DejaVuSettings.OVERLAY_TOGGLE_KEYS.map(function (key) {
       return key + '=' + (DejaVuSettings.getOverlayToggle(key) ? 'on' : 'off');
     }).join(' ');
-    var line = 'overlay toggles: ' + state;
+    var line = 'overlay layout: ' + DejaVuSettings.getOverlayLayout() + '; toggles: ' + state;
     logDiag(line);
     if (window.DejaVuFileLog) DejaVuFileLog.logImportant('[overlay] ' + line);
   }
@@ -294,7 +300,7 @@ var DejaVuOverlayController = (function () {
   // priorRecord is the player's stored record from BEFORE this match's sighting
   // was written. Per the updated design, every player gets a row — a brand new
   // player just starts at 1 ("first time playing with them"), there's no more
-  // staying silent on strangers. lastHero (Standard tier+ only) is from their
+  // staying silent on strangers. lastHero (Full tier only) is from their
   // most recent *other* match together (plan §11 C2). matchStats/fullRecord
   // added 2026-09-05, matchesAgo added 2026-09-06 (see match-session.js); each
   // piece is independently gated by its own overlay toggle (DejaVuSettings) so
@@ -308,7 +314,7 @@ var DejaVuOverlayController = (function () {
 
     var row = {
       battlenet_tag: tag,
-      display_name: livePlayer.player_name,
+      display_name: DejaVuNames.display(tag, livePlayer.player_name),
       hero_name: livePlayer.hero_name,
       is_teammate: livePlayer.is_teammate,
       times_played_together: (priorRecord ? priorRecord.encounter_count : 0) + 1,
@@ -397,7 +403,7 @@ var DejaVuOverlayController = (function () {
     // need any particular tier (priorRecord.last_seen exists at every tier;
     // matchesAgo is null when unknown), unlike everything else in this
     // function. Nothing to show on someone's first-ever sighting. With a
-    // per-match row (Standard+), time and mode come from the last *counted*
+    // per-match row (Full tier), time and mode come from the last *counted*
     // match together, so an excluded game mode never shows up as "last time".
     if (DejaVuSettings.getOverlayToggle('showRecency') && priorRecord) {
       row.recency = {
@@ -411,7 +417,7 @@ var DejaVuOverlayController = (function () {
     // that's whatever they were on their most recent *other* match; this is
     // whichever hero they've picked most often across every sighting,
     // including mid-match swaps (see match-session.js's per-pick tally).
-    // Standard+ tier, same as the rest of the hero-history features.
+    // Full tier, same as the rest of the hero-history features.
     if (DejaVuSettings.getOverlayToggle('showMostPlayedHero') && priorRecord && priorRecord.hero_counts) {
       var topHero = null, topCount = 0;
       Object.keys(priorRecord.hero_counts).forEach(function (hero) {
@@ -486,13 +492,18 @@ var DejaVuOverlayController = (function () {
   // while an on toggle with no data yet keeps the column and leaves the cell
   // blank. Sent alongside the rows rather than read in the overlay window,
   // which has no access to DejaVuSettings and stays a dumb renderer.
+  //
+  // On the Basic level nothing is saved that could fill K/D this match. The
+  // other columns need no such check here: the overlay leaves out any column
+  // that has nothing for anyone in the lobby (see overlay.js), and only this
+  // one starts out empty in every match.
   function columnState() {
     return {
       // The hero column holds both last-played and most-played, so it has to
       // exist when either is on — keyed on showLastHero alone, switching that
       // off silently took the most-played icon with it.
       lastHero: DejaVuSettings.getOverlayToggle('showLastHero') || DejaVuSettings.getOverlayToggle('showMostPlayedHero'),
-      matchKD: DejaVuSettings.getOverlayToggle('showMatchKD'),
+      matchKD: DejaVuSettings.getOverlayToggle('showMatchKD') && DejaVuSettings.getDetailLevel() === 'full',
       lifetimeKD: DejaVuSettings.getOverlayToggle('showLifetimeKD'),
       record: DejaVuSettings.getOverlayToggle('showRecord')
     };
@@ -502,10 +513,14 @@ var DejaVuOverlayController = (function () {
     var players = Object.keys(rowsByTag).map(function (tag) { return rowsByTag[tag]; });
     players.sort(function (a, b) {
       if (a.is_teammate !== b.is_teammate) return a.is_teammate ? -1 : 1;
+      // People you've met come first on each side: they are who the overlay is
+      // for, and by name alone they were lost among the strangers.
+      var metA = a.times_played_together > 1, metB = b.times_played_together > 1;
+      if (metA !== metB) return metA ? -1 : 1;
       return (a.display_name || '').localeCompare(b.display_name || '');
     });
 
-    var payload = { players: players, columns: columnState() };
+    var payload = { players: players, columns: columnState(), layout: DejaVuSettings.getOverlayLayout() };
     overwolf.windows.sendMessage(OVERLAY_WINDOW, 'players-update', payload, function (result) {
       logDiag('sendMessage(players-update, ' + players.length + ' player(s)) -> ' + JSON.stringify(result));
     });
@@ -520,6 +535,14 @@ var DejaVuOverlayController = (function () {
     sendDisplayMode();
   }
 
+  // The layout was switched in Settings or on the welcome screen: the two
+  // layouts need different window widths as well as a redraw.
+  function refreshLayout() {
+    logDiag('layout changed to ' + DejaVuSettings.getOverlayLayout());
+    if (!collapsed) applyShape();
+    sendPlayers();
+  }
+
   function refreshShape() {
     logDiag('game resolution changed — re-sizing and re-placing the overlay');
     applyShape();
@@ -528,6 +551,7 @@ var DejaVuOverlayController = (function () {
   return {
     init: init,
     refreshShape: refreshShape,
+    refreshLayout: refreshLayout,
     resetMatch: resetMatch,
     syncRoster: syncRoster,
     handleFeedStateChanged: handleFeedStateChanged,

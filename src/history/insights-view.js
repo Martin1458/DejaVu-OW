@@ -1,4 +1,4 @@
-// History's Sessions and Matches tabs (0.5.0). The numbers come from
+// History's Sessions, Matches and Stats tabs (0.5.0). The numbers come from
 // common/insights.js; this file only draws them. history.js owns loading and
 // calls setData() after every load (including refresh-on-focus).
 var DejaVuInsightsView = (function () {
@@ -39,6 +39,13 @@ var DejaVuInsightsView = (function () {
 
   function fmtDay(ts) {
     return new Date(ts).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  // "Today", "Yesterday", then the date.
+  function fmtSessionDay(ts) {
+    var day = new Date(ts), now = new Date();
+    if (day.toDateString() === now.toDateString()) return 'Today';
+    now.setDate(now.getDate() - 1);
+    return day.toDateString() === now.toDateString() ? 'Yesterday' : fmtDay(ts);
   }
   function fmtShortDay(ts) {
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -87,15 +94,27 @@ var DejaVuInsightsView = (function () {
   // ---- shared controls ----------------------------------------------------
 
   function segmented(container, options, current, onPick) {
+    // Picking an option redraws the row; keep keyboard focus on the new one.
+    var refocus = container.contains(document.activeElement);
     container.textContent = '';
     options.forEach(function (opt) {
-      var b = el('button', 'seg-btn' + (opt.id === current ? ' active' : ''), opt.label);
+      var on = opt.id === current;
+      var b = el('button', 'seg-btn' + (on ? ' active' : ''), opt.label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.addEventListener('click', function () { onPick(opt.id); });
       container.appendChild(b);
+      if (on && refocus) b.focus();
     });
   }
   function groupOptions() {
     return DejaVuInsights.GROUPS.map(function (g) { return { id: g, label: DejaVuInsights.groupLabel(g) }; });
+  }
+  function setRange(id) {
+    state.range = id;
+    write(KEY_RANGE, id);
+    renderSessions();
+    renderStats();
   }
   function setGroup(g) {
     state.group = g;
@@ -110,9 +129,10 @@ var DejaVuInsightsView = (function () {
     var excluded = DejaVuSettings.getExcludedModes();
     var players = {};
     (playerRows || []).forEach(function (p) { players[p.battlenet_tag] = p; });
+    var byEnc = DejaVuInsights.indexParticipants(matchData.participants);
     data = {
-      encounters: DejaVuInsights.visible(matchData.encounters || [], excluded),
-      byEnc: DejaVuInsights.indexParticipants(matchData.participants),
+      encounters: DejaVuInsights.visible(matchData.encounters || [], excluded, byEnc),
+      byEnc: byEnc,
       players: players
     };
     data.groups = DejaVuInsights.detectGroups(data.encounters, data.byEnc);
@@ -123,12 +143,30 @@ var DejaVuInsightsView = (function () {
     if (!data) return;
     renderSessions();
     renderMatches();
+    renderStats();
   }
 
-  function emptyNote(container, text) {
-    container.appendChild(el('div', 'insights-empty', text));
+  function emptyNote(container, text, action, onAction) {
+    var box = el('div', 'insights-empty');
+    box.appendChild(el('div', 'empty-text', text));
+    if (action) {
+      var b = el('button', null, action);
+      b.addEventListener('click', onAction);
+      box.appendChild(b);
+    }
+    container.appendChild(box);
   }
-  var NO_DATA = 'No matches recorded yet. Sessions and Matches need the Standard or Full detail level (Settings), and fill in as you play.';
+  // No matches at all. On Basic that will never change by itself, so say why
+  // and offer the fix; on the other levels there is nothing to do but play.
+  function noData(container) {
+    if (DejaVuSettings.getDetailLevel() === 'basic') {
+      emptyNote(container, 'Matches aren’t being saved. Switch to Full to record them.', 'Switch to Full', function () {
+        if (deps.setLevel) deps.setLevel('full');
+      });
+    } else {
+      emptyNote(container, 'Play a match and it shows up here.');
+    }
+  }
 
   // ---- Sessions tab ---------------------------------------------------------
 
@@ -139,24 +177,24 @@ var DejaVuInsightsView = (function () {
 
   function renderSessions() {
     segmented($('sessions-group'), groupOptions(), state.group, setGroup);
-    segmented($('sessions-range'), RANGES, state.range, function (id) {
-      state.range = id; write(KEY_RANGE, id); renderSessions();
-    });
+    segmented($('sessions-range'), RANGES, state.range, setRange);
     var recap = $('session-recap'), graph = $('session-graph'), list = $('session-list');
-    recap.textContent = ''; list.textContent = ''; $('session-graph-legend').textContent = '';
+    // The window reloads its data every time it gets focus, and everything here
+    // is emptied and refilled. If anything is measured while the page is short,
+    // the browser scrolls it to the top: put the place back at the end.
+    var tab = $('tab-sessions'), place = tab.scrollTop;
+    recap.textContent = ''; list.textContent = '';
     var sessions = currentSessions();
-    lastSessions = sessions;
-    $('role-stats').textContent = '';
-    $('group-stats').textContent = '';
     // Nothing to plot: hide the graph's frame too, not just its contents.
-    if (!data.encounters.length) { clearGraph(graph); emptyNote(list, NO_DATA); return; }
+    if (!data.encounters.length) { clearGraph(graph); noData(list); return; }
     if (!sessions.length) { clearGraph(graph); emptyNote(list, 'No ' + DejaVuInsights.groupLabel(state.group) + ' sessions in this time range.'); return; }
     renderRecap(recap, sessions[0]);
-    renderGraph(graph, sessions.slice().reverse());
-    renderRoles();
-    renderGroups();
     shownSessions = {};
     sessions.forEach(function (s) { shownSessions[s.id] = s; list.appendChild(sessionRow(s)); });
+    // After the list, not before: the graph measures its width, and the list is
+    // what makes the page long enough to have a scrollbar.
+    renderGraph(graph, sessions.slice().reverse());
+    if (place) tab.scrollTop = place;
   }
 
   // Sessions currently in the list, by id, so a row can be redrawn on its own
@@ -189,83 +227,124 @@ var DejaVuInsightsView = (function () {
   }
 
   function markBars() {
-    var bars = document.querySelectorAll('#session-graph g.bar');
+    var bars = document.querySelectorAll('#session-graph .graph-col');
     for (var i = 0; i < bars.length; i++) {
       bars[i].classList.toggle('selected', !!state.openSessions[bars[i].getAttribute('data-bar-id')]);
     }
   }
 
-  function stat(label, value, title) {
-    var box = el('div', 'recap-stat');
-    box.appendChild(el('div', 'recap-value', value));
-    box.appendChild(el('div', 'recap-label', label));
-    if (title) box.title = title;
-    return box;
-  }
+  // The latest session in one row: the score, how it went match by match, and
+  // who you played. The list right under it opens the details.
+  var RUN_SHOWN = 20;
 
   function renderRecap(container, s) {
-    var card = el('div', 'recap-card');
-    var head = el('div', 'recap-head');
-    head.appendChild(el('div', 'recap-title', s.current ? 'Current session' : 'Last session'));
-    head.appendChild(el('div', 'recap-when', fmtDay(s.start) + ' · ' + fmtTime(s.start) + '–' + fmtTime(s.end) +
-      ' · ' + fmtDuration(s.end - s.start)));
-    card.appendChild(head);
-    var row = el('div', 'recap-stats');
     var st = s.stats;
-    row.appendChild(stat('matches', String(st.matches)));
-    row.appendChild(stat('record', record(st)));
-    row.appendChild(stat('win rate', pct(st.winRate)));
-    if (st.kills !== null) row.appendChild(stat('your K/D', st.kills + '/' + st.deaths, 'Your kills and deaths, from matches recorded since 0.5.0 (Full detail level)'));
-    row.appendChild(stat('players met', String(st.players)));
-    card.appendChild(row);
-    if (st.heroes.length) {
-      var heroes = el('div', 'recap-heroes');
-      heroes.appendChild(el('span', 'recap-label', 'You played'));
-      st.heroes.slice(0, 5).forEach(function (h) {
-        var chip = el('span', 'hero-chip');
-        chip.appendChild(heroImg(h.hero, 'hero-icon'));
-        chip.appendChild(el('span', null, '×' + h.matches));
-        heroes.appendChild(chip);
-      });
-      card.appendChild(heroes);
+    var card = el('div', 'recap-card');
+    var score = el('div', 'recap-score', record(st));
+    score.title = 'Wins–losses' + (st.draws ? '–draws' : '');
+    card.appendChild(score);
+
+    var mid = el('div');
+    mid.appendChild(el('div', 'recap-title', (s.current ? 'This session' : 'Last session, ' + fmtSessionDay(s.start).replace(/^(Today|Yesterday)$/, function (d) { return d.toLowerCase(); })) + ': ' +
+      st.matches + (st.matches === 1 ? ' match' : ' matches') + (s.end > s.start ? ' in ' + fmtDuration(s.end - s.start) : '')));
+    var run = el('div', 'recap-run');
+    s.matches.slice(0, RUN_SHOWN).reverse().forEach(function (enc) { run.appendChild(resultPill(enc.result)); });
+    mid.appendChild(run);
+    var sub = el('div', 'recap-sub');
+    if (st.kills !== null) {
+      var kd = el('span', null, 'K/D ' + st.kills + '/' + st.deaths);
+      kd.title = 'Your kills and deaths, from matches recorded since 0.5.0 (Full level)';
+      sub.appendChild(kd);
     }
     if (st.bestTeammates.length) {
       var best = st.bestTeammates[0];
-      var line = el('div', 'recap-line');
-      line.appendChild(el('span', 'recap-label', 'Best teammate '));
-      line.appendChild(playerLink(best.tag));
-      line.appendChild(el('span', 'recap-sub', ' · ' + record(best) + ' together'));
-      card.appendChild(line);
+      sub.appendChild(el('span', null, (sub.childNodes.length ? ' · ' : '') + 'Best with '));
+      sub.appendChild(playerLink(best.tag));
+      sub.appendChild(el('span', null, ', ' + record(best) + ' together'));
     }
-    var open = el('button', 'link-btn', 'Show this session ›');
-    open.addEventListener('click', function () { selectSession(s.id); });
-    card.appendChild(open);
+    if (sub.childNodes.length) mid.appendChild(sub);
+    card.appendChild(mid);
+
+    var heroes = el('div', 'recap-heroes');
+    st.heroes.slice(0, 4).forEach(function (h) {
+      var face = heroImg(h.hero, 'hero-icon');
+      face.title = h.hero + ', ' + h.matches + (h.matches === 1 ? ' match' : ' matches');
+      heroes.appendChild(face);
+    });
+    card.appendChild(heroes);
+    var people = lastMatchPeople(s.matches[0]);
+    if (people) card.appendChild(people);
     container.appendChild(card);
   }
 
-  // ---- role stats (DejaVu+) -----------------------------------------------
+  // Everyone from the latest match, one click from their popup: right after a
+  // match is when there is something to write down about someone.
+  var PEOPLE_PER_SIDE = 6;
+  function lastMatchPeople(enc) {
+    var parts = (enc && data.byEnc[enc.encounter_id]) || [];
+    if (!parts.length) return null;
+    var box = el('div', 'recap-people');
+    box.setAttribute('aria-label', 'Players in your latest match');
+    [['Last team', true], ['Last enemies', false]].forEach(function (side) {
+      var list = parts.filter(function (p) { return p.was_teammate === side[1]; });
+      if (!list.length) return;
+      var row = el('div', 'recap-side');
+      row.appendChild(el('span', 'recap-side-name', side[0]));
+      var names = el('div', 'recap-names');
+      list.slice(0, PEOPLE_PER_SIDE).forEach(function (p) {
+        var b = el('button', 'recap-person');
+        b.type = 'button';
+        b.appendChild(heroImg(p.hero_name, 'recap-face'));
+        b.appendChild(el('span', null, nameOf(p.battlenet_tag)));
+        var games = (data.players[p.battlenet_tag] || {}).encounter_count || 1;
+        b.title = (games > 1 ? plural(games, 'game') + ' together' : 'First time you met') + '\nOpen to add a note or tag';
+        b.addEventListener('click', function () { if (deps.openPlayer) deps.openPlayer(p.battlenet_tag); });
+        names.appendChild(b);
+      });
+      if (list.length > PEOPLE_PER_SIDE) names.appendChild(el('span', 'recap-side-name', '+' + (list.length - PEOPLE_PER_SIDE)));
+      row.appendChild(names);
+      box.appendChild(row);
+    });
+    return box.childNodes.length ? box : null;
+  }
+
+  // ---- Stats tab: roles and groups (DejaVu+) --------------------------------
+
+  var statsMatches = [];
+
+  // Same mode switch and date range as Sessions, and they share the setting.
+  function renderStats() {
+    segmented($('stats-group'), groupOptions(), state.group, setGroup);
+    segmented($('stats-range'), RANGES, state.range, setRange);
+    var empty = $('stats-empty');
+    empty.textContent = '';
+    statsMatches = [];
+    currentSessions().forEach(function (s) { statsMatches = statsMatches.concat(s.matches); });
+    if (!data.encounters.length) noData(empty);
+    else if (!statsMatches.length) emptyNote(empty, 'No ' + DejaVuInsights.groupLabel(state.group) + ' matches in this time range.');
+    renderRoles();
+    renderGroups();
+  }
 
   var ROLE_LABELS = { TANK: 'Tank', DAMAGE: 'Damage', SUPPORT: 'Support' };
-  var lastSessions = [];
   var lastAccess = null;
 
   function hasPlus() {
     return typeof DejaVuSupporter !== 'undefined' && DejaVuSupporter.hasAccess();
   }
 
-  // Win rate per role over the sessions shown (same mode switch and range).
+  // Win rate per role over the matches shown.
   function renderRoles() {
     var box = $('role-stats');
     box.textContent = '';
-    if (!lastSessions.length) return;
     var access = hasPlus();
     lastAccess = access;
+    $('stats-plus-mark').classList.toggle('hidden', access);
+    if (!statsMatches.length) return;
     var head = el('h2', 'panel-heading', 'Your roles ');
     if (!access) head.appendChild(el('span', 'lock', 'DejaVu+'));
     box.appendChild(head);
-    var matches = [];
-    lastSessions.forEach(function (s) { matches = matches.concat(s.matches); });
-    var rs = DejaVuInsights.roleStats(matches);
+    var rs = DejaVuInsights.roleStats(statsMatches);
     var grid = el('div', 'role-grid' + (access ? '' : ' locked'));
     rs.roles.forEach(function (r) {
       var tile = el('div', 'role-tile role-' + r.role.toLowerCase());
@@ -281,7 +360,7 @@ var DejaVuInsightsView = (function () {
       if (access) {
         tile.appendChild(el('div', 'role-sub', r.matches ?
           record(r) + ' · ' + r.matches + (r.matches === 1 ? ' match' : ' matches') +
-          (r.kills !== null ? ' · K/D ' + r.kills + '/' + r.deaths : '') : 'No matches'));
+          (r.kills !== null ? ' · K/D\u00a0' + r.kills + '/' + r.deaths : '') : 'No matches'));
         if (r.heroes.length) {
           var heroes = el('div', 'role-heroes');
           r.heroes.slice(0, 4).forEach(function (h) {
@@ -307,7 +386,7 @@ var DejaVuInsightsView = (function () {
   function plusPitch(text) {
     var pitch = el('div', 'role-pitch');
     pitch.appendChild(el('span', null, text));
-    var get = el('button', 'link-btn', 'Get DejaVu+ ›');
+    var get = el('button', 'link-btn plus', 'Get DejaVu+ ›');
     get.addEventListener('click', function () { if (deps.openPlus) deps.openPlus(); });
     pitch.appendChild(get);
     return pitch;
@@ -330,14 +409,12 @@ var DejaVuInsightsView = (function () {
   function renderGroups() {
     var box = $('group-stats');
     box.textContent = '';
-    if (!lastSessions.length) return;
+    if (!statsMatches.length) return;
     var access = hasPlus();
     var head = el('h2', 'panel-heading', 'Your groups ');
     if (!access) head.appendChild(el('span', 'lock', 'DejaVu+'));
     box.appendChild(head);
-    var matches = [];
-    lastSessions.forEach(function (s) { matches = matches.concat(s.matches); });
-    var gs = DejaVuInsights.groupStats(matches, data.groups || {});
+    var gs = DejaVuInsights.groupStats(statsMatches, data.groups || {});
     var grid = el('div', 'role-grid group-grid' + (access ? '' : ' locked'));
     gs.sizes.forEach(function (g) {
       var tile = el('div', 'role-tile');
@@ -368,7 +445,7 @@ var DejaVuInsightsView = (function () {
     shown.forEach(function (p) { list.appendChild(partyRow(p)); });
     box.appendChild(list);
     if (gs.parties.length > PARTIES_SHOWN) {
-      var more = el('button', 'link-btn party-more', state.allParties ? 'Show fewer' : 'Show all ' + gs.parties.length + ' groups');
+      var more = el('button', 'link-btn more party-more', state.allParties ? 'Show fewer' : 'Show all ' + gs.parties.length + ' groups');
       more.addEventListener('click', function () { state.allParties = !state.allParties; renderGroups(); });
       box.appendChild(more);
     }
@@ -428,120 +505,142 @@ var DejaVuInsightsView = (function () {
     container.classList.add('hidden');
   }
 
-  // Two strips over one date axis, oldest left, newest right: win rate as a
-  // line on top, matches per session as stacked bars (wins, losses, draws,
-  // no result) below. Each strip has its own scale, so nothing reads one
-  // measure against the other's axis. The scale labels sit in a column that
-  // does not scroll, so they stay in view when a long range scrolls sideways.
+  // One column per session, oldest left, newest right: wins go up from the
+  // middle line, losses go down. Nothing else, because the one question here is
+  // "did I win more than I lost?", and which side sticks out answers it without
+  // a legend or a second scale. Draws, the win rate and matches without a
+  // result are in each column's hint, and in the list below.
+  //
+  // Plain elements rather than SVG, so columns share whatever width there is.
+  var COL_MIN = 16;      // below this a long range scrolls sideways instead
+  var HALF_H = 40;       // height of the tallest bar on either side of the line
+  var LABEL_W = 54;      // room one date needs
+  var PLOT_PAD = 26;     // .graph-plot's own side padding, so no date is cut at an end
+  var graphSessions = [];
+
   function renderGraph(container, sessions) {
-    var NS = 'http://www.w3.org/2000/svg';
+    graphSessions = sessions;
     var old = container.querySelector('.graph-scroll');
     var keepScroll = old ? old.scrollLeft : 0;
-    var atEnd = !old || old.scrollLeft + old.clientWidth >= old.scrollWidth - 4;
+    // A graph drawn in a hidden tab never had a position: open on the newest.
+    var atEnd = !old || redrawOnShow || old.scrollLeft + old.clientWidth >= old.scrollWidth - 4;
     container.textContent = '';
     container.classList.remove('hidden');
 
-    var BAR = 22, GAP = 12, AXIS_W = 40, PAD_L = 6, PAD_R = 8, TOP = 10;
-    var RATE_H = 56, STRIP_GAP = 26, BARS_H = 104, LABEL_H = 22;
-    var rateTop = TOP, barsTop = TOP + RATE_H + STRIP_GAP, barsBottom = barsTop + BARS_H;
-    var height = barsBottom + LABEL_H;
-    var maxMatches = Math.max.apply(null, sessions.map(function (s) { return s.stats.matches; }).concat([1]));
+    container.appendChild(graphHeadline(sessions));
 
-    function svgEl(width, cls) {
-      var s = document.createElementNS(NS, 'svg');
-      s.setAttribute('width', width);
-      s.setAttribute('height', height);
-      s.setAttribute('class', 'session-svg ' + cls);
-      return s;
-    }
-    function node(name, attrs, parent) {
-      var n = document.createElementNS(NS, name);
-      Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
-      parent.appendChild(n);
-      return n;
-    }
-    function yRate(rate) { return rateTop + RATE_H - rate * RATE_H; }
-    function yBar(count) { return barsBottom - (count / maxMatches) * BARS_H; }
-    // A bar segment whose top corners are rounded by r (the data end); the
-    // baseline end stays square.
-    function barPath(x, y, w, h, r) {
-      return 'M' + x + ',' + (y + h) + 'V' + (y + r) +
-        (r ? 'A' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + y : '') + 'H' + (x + w - r) +
-        (r ? 'A' + r + ',' + r + ' 0 0 1 ' + (x + w) + ',' + (y + r) : '') + 'V' + (y + h) + 'Z';
-    }
+    var most = 1;
+    sessions.forEach(function (s) { most = Math.max(most, s.stats.wins, s.stats.losses); });
+    // One guide line either side, on a round number, to give the bars a scale.
+    var tick = [1, 2, 5, 10, 20, 50].filter(function (n) { return n <= most; }).pop();
+    function px(count) { return Math.round(count / most * HALF_H); }
 
-    var axis = svgEl(AXIS_W, 'graph-axis');
-    container.appendChild(axis);
+    var body = el('div', 'graph-body');
+    body.style.setProperty('--half', HALF_H + 'px');
+    body.style.setProperty('--tick', px(tick) + 'px');
+    var axis = el('div', 'graph-axis');
+    [['up', 'Wins', 'w'], ['down', 'Losses', 'l']].forEach(function (side) {
+      var label = el('span', 'graph-side ' + side[0]);
+      label.appendChild(el('i', 'key-' + side[2]));
+      label.appendChild(document.createTextNode(side[1]));
+      axis.appendChild(label);
+      axis.appendChild(el('span', 'graph-tick ' + side[0], String(tick)));
+    });
+    body.appendChild(axis);
+
     var scroller = el('div', 'graph-scroll');
-    container.appendChild(scroller);
-    // Fills the strip when the sessions fit and scrolls when they don't. Not
-    // measured: the tab's own scrollbar can appear after this runs, which
-    // left a 10px sideways scroll on a range that fits.
-    var svg = svgEl('100%', 'graph-plot');
-    svg.style.minWidth = (PAD_L + PAD_R + sessions.length * (BAR + GAP)) + 'px';
-    var width = '100%';
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'Win rate and matches per session. The Sessions list below has the same numbers.');
+    var plot = el('div', 'graph-plot');
+    plot.style.minWidth = sessions.length * COL_MIN + PLOT_PAD + 'px';
+    plot.setAttribute('role', 'img');
+    plot.setAttribute('aria-label', 'Wins and losses per session. The Sessions list below has the same numbers.');
+    scroller.appendChild(plot);
+    body.appendChild(scroller);
+    container.appendChild(body);
 
-    // Scale labels (fixed column) and gridlines (scrolling plot).
-    var halfMatches = Math.round(maxMatches / 2);
-    [[1, '100%'], [0.5, '50%'], [0, '0%']].forEach(function (t) {
-      node('line', { x1: 0, x2: width, y1: yRate(t[0]), y2: yRate(t[0]), class: 'grid' }, svg);
-      node('text', { x: AXIS_W - 6, y: yRate(t[0]) + 3, class: 'axis rate', 'text-anchor': 'end' }, axis).textContent = t[1];
-    });
-    [maxMatches, halfMatches, 0].forEach(function (v, i, all) {
-      if (i && v === all[i - 1]) return;
-      node('line', { x1: 0, x2: width, y1: yBar(v), y2: yBar(v), class: 'grid' }, svg);
-      node('text', { x: AXIS_W - 6, y: yBar(v) + 3, class: 'axis', 'text-anchor': 'end' }, axis).textContent = v;
-    });
+    // Dates go on every nth column, counted back from the newest so that one is
+    // always named, and only where the day changes.
+    var room = (scroller.clientWidth || 520) - PLOT_PAD;
+    var width = Math.max(COL_MIN, Math.min(56, room / sessions.length));
+    var step = Math.ceil(LABEL_W / width);
+    var lastLabel = null;
 
-    var points = [];
-    var lastLabelX = -100;
     sessions.forEach(function (s, i) {
-      var x = PAD_L + GAP / 2 + i * (BAR + GAP);
-      var g = node('g', { class: 'bar' + (state.openSessions[s.id] ? ' selected' : ''), 'data-bar-id': s.id }, svg);
-      node('title', {}, g).textContent = fmtDay(s.start) + ', ' + fmtTime(s.start) + '\n' + s.stats.matches + ' matches, ' +
-        record(s.stats) + ', win rate ' + pct(s.stats.winRate);
-      // The hit area spans both strips, so the bar and its rate point are
-      // one target.
-      node('rect', { x: x - GAP / 2, y: TOP - 6, width: BAR + GAP, height: barsBottom - TOP + 6, class: 'hit' }, g);
-      // Stacked segments with a 2px gap between them, so wins and losses
-      // stay apart even where their colours are hard to tell apart.
-      var segs = [['wins', 'w'], ['losses', 'l'], ['draws', 'd'], ['unknown', 'u']].filter(function (pair) { return s.stats[pair[0]]; });
-      var base = 0;
-      segs.forEach(function (pair, k) {
-        var n = s.stats[pair[0]];
-        var top = yBar(base + n), bottom = yBar(base) - (k ? 2 : 0);
-        base += n;
-        var h = bottom - top;
-        if (h <= 0) return;
-        var r = k === segs.length - 1 ? Math.min(4, h) : 0;
-        node('path', { d: barPath(x, top, BAR, h, r), class: 'seg-' + pair[1] }, g);
-      });
-      g.addEventListener('click', function () { selectSession(s.id); });
-      if (s.stats.winRate !== null) points.push([x + BAR / 2, yRate(s.stats.winRate)]);
-      if (x - lastLabelX >= 48) {
-        node('text', { x: x + BAR / 2, y: barsBottom + 15, class: 'axis', 'text-anchor': 'middle' }, svg).textContent = fmtShortDay(s.start);
-        lastLabelX = x;
+      var st = s.stats;
+      var col = el('div', 'graph-col' + (state.openSessions[s.id] ? ' selected' : ''));
+      col.setAttribute('data-bar-id', s.id);
+      col.setAttribute('data-tip', graphHint(s));
+      var up = el('div', 'graph-half up'), down = el('div', 'graph-half down');
+      if (st.wins) up.appendChild(graphBar('w', px(st.wins)));
+      if (st.losses) down.appendChild(graphBar('l', px(st.losses)));
+      // Played, but nothing won or lost: a mark on the line, not a gap.
+      if (!st.wins && !st.losses) col.classList.add('even');
+      col.appendChild(up);
+      col.appendChild(down);
+      var day = fmtShortDay(s.start);
+      var date = el('div', 'graph-date');
+      if ((sessions.length - 1 - i) % step === 0 && day !== lastLabel) {
+        date.appendChild(el('span', null, day));
+        lastLabel = day;
       }
+      col.appendChild(date);
+      col.addEventListener('click', function () { selectSession(s.id); });
+      plot.appendChild(col);
     });
-    var line = points.map(function (p) { return p.join(','); }).join(' ');
-    if (points.length > 1) {
-      node('polyline', { points: line, class: 'rate-halo' }, svg);
-      node('polyline', { points: line, class: 'rate-line' }, svg);
-    }
-    points.forEach(function (p) { node('circle', { cx: p[0], cy: p[1], r: 4, class: 'rate-dot' }, svg); });
-    scroller.appendChild(svg);
-    var legend = $('session-graph-legend');
-    legend.textContent = '';
-    [['w', 'Wins'], ['l', 'Losses'], ['d', 'Draws'], ['u', 'No result'], ['rate', 'Win rate']].forEach(function (pair) {
-      var item = el('span', 'legend-item');
-      item.appendChild(el('span', 'legend-swatch sw-' + pair[0]));
-      item.appendChild(document.createTextNode(pair[1]));
-      legend.appendChild(item);
-    });
+
     scroller.scrollLeft = atEnd ? scroller.scrollWidth : keepScroll;
+    // Redrawn while another tab is showing (a refresh, or the mode switched
+    // there): nothing can be measured or scrolled in a hidden tab, so the graph
+    // is drawn once more when it is shown.
+    redrawOnShow = !scroller.clientWidth;
   }
+
+  function graphBar(kind, height) {
+    var bar = el('div', 'graph-bar ' + kind);
+    bar.style.height = Math.max(3, height) + 'px';
+    return bar;
+  }
+
+  // "You won 52% of your matches in the last 30 days", then the counts.
+  function graphHeadline(sessions) {
+    var sum = { wins: 0, losses: 0, draws: 0 };
+    sessions.forEach(function (s) { ['wins', 'losses', 'draws'].forEach(function (k) { sum[k] += s.stats[k]; }); });
+    var decided = sum.wins + sum.losses + sum.draws;
+    var when = state.range === 'all' ? 'so far' : 'in the last ' + state.range + ' days';
+    var head = el('div', 'graph-head');
+    head.appendChild(el('b', null, decided ? 'You won ' + pct(sum.wins / decided) + ' of your matches ' + when : 'No finished matches ' + when));
+    if (decided) {
+      head.appendChild(el('span', null, plural(sum.wins, 'win') + ', ' + plural(sum.losses, 'loss', 'losses') +
+        (sum.draws ? ', ' + plural(sum.draws, 'draw') : '')));
+    }
+    return head;
+  }
+
+  function graphHint(s) {
+    var st = s.stats;
+    var lines = [plural(st.wins, 'win') + ', ' + plural(st.losses, 'loss', 'losses') + (st.draws ? ', ' + plural(st.draws, 'draw') : '')];
+    if (st.winRate !== null) lines[0] += ' (' + pct(st.winRate) + ')';
+    lines.push(fmtDay(s.start) + ', ' + fmtTime(s.start) + '–' + fmtTime(s.end));
+    if (st.unknown) lines.push(plural(st.unknown, 'match', 'matches') + (s.current ? ' without a result yet' : ' without a result'));
+    return lines.join('\n');
+  }
+
+  function plural(n, one, many) {
+    return n + ' ' + (n === 1 ? one : many || one + 's');
+  }
+
+  var redrawOnShow = false;
+  function tabShown(name) {
+    if (name === 'sessions' && redrawOnShow && graphSessions.length) renderGraph($('session-graph'), graphSessions);
+  }
+  // Which dates fit depends on the width.
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      var graph = $('session-graph');
+      if (graph.clientWidth && graph.firstChild && graphSessions.length) renderGraph(graph, graphSessions);
+    }, 120);
+  });
 
   function selectSession(id) {
     var wasOpen = Object.keys(state.openSessions);
@@ -558,10 +657,19 @@ var DejaVuInsightsView = (function () {
     var wrap = el('div', 'session-row' + (state.openSessions[s.id] ? ' open' : ''));
     wrap.setAttribute('data-session-id', s.id);
     var head = rowButton('session-head', state.openSessions[s.id]);
-    head.appendChild(el('span', 'session-day', fmtDay(s.start)));
-    head.appendChild(el('span', 'session-time', fmtTime(s.start) + '–' + fmtTime(s.end)));
+    var day = el('span', 'session-day', fmtSessionDay(s.start));
+    day.title = fmtDay(s.start) + ', ' + fmtTime(s.start) + '–' + fmtTime(s.end);
+    day.appendChild(el('span', 'session-time', fmtTime(s.start)));
+    if (s.current) day.appendChild(el('span', 'now-chip', 'now'));
+    head.appendChild(day);
     head.appendChild(el('span', 'session-dur', fmtDuration(s.end - s.start)));
-    head.appendChild(el('span', 'session-count', s.stats.matches + (s.stats.matches === 1 ? ' match' : ' matches')));
+    var count = el('span', 'session-count', plural(s.stats.matches, 'match', 'matches'));
+    if (s.stats.unknown) {
+      count.appendChild(el('span', 'session-unknown', ', ' + s.stats.unknown + ' no result'));
+      count.title = s.current ? 'No result yet for ' + plural(s.stats.unknown, 'match', 'matches') :
+        'The game never sent a result for ' + plural(s.stats.unknown, 'match', 'matches');
+    }
+    head.appendChild(count);
     head.appendChild(el('span', 'session-record', record(s.stats)));
     var bar = el('span', 'winbar');
     var fill = el('span', 'winbar-fill');
@@ -569,7 +677,6 @@ var DejaVuInsightsView = (function () {
     bar.appendChild(fill);
     head.appendChild(bar);
     head.appendChild(el('span', 'session-rate', pct(s.stats.winRate)));
-    if (s.current) head.appendChild(el('span', 'now-chip', 'now'));
     head.addEventListener('click', function () {
       if (state.openSessions[s.id]) delete state.openSessions[s.id]; else state.openSessions[s.id] = true;
       redrawRow(s.id);
@@ -605,7 +712,7 @@ var DejaVuInsightsView = (function () {
     var list = el('div', 'match-list');
     s.matches.forEach(function (enc) { list.appendChild(matchRow(enc)); });
     body.appendChild(list);
-    var link = el('button', 'link-btn', 'Show in Matches ›');
+    var link = el('button', 'link-btn more', 'Show in Matches');
     link.addEventListener('click', function () {
       state.matchFilter = { result: 'all', date: '', playerQuery: '', session: { id: s.id, from: s.start, to: s.end + 1, label: fmtDay(s.start) + ' ' + fmtTime(s.start) } };
       state.shown = PAGE;
@@ -702,7 +809,7 @@ var DejaVuInsightsView = (function () {
 
     var list = $('matches-list');
     list.textContent = '';
-    if (!data.encounters.length) { emptyNote(list, NO_DATA); $('matches-more').classList.add('hidden'); return; }
+    if (!data.encounters.length) { noData(list); $('matches-count').textContent = ''; $('matches-more').classList.add('hidden'); return; }
     var from = null, to = null;
     if (f.session) { from = f.session.from; to = f.session.to; }
     else if (f.date) {
@@ -742,7 +849,7 @@ var DejaVuInsightsView = (function () {
   function init(options) {
     deps = options || {};
     initMatchControls();
-    // Unlocking or losing DejaVu+ redraws only the role card, so the periodic
+    // Unlocking or losing DejaVu+ redraws only these cards, so the periodic
     // subscription check never moves the page.
     if (typeof DejaVuSupporter !== 'undefined') {
       DejaVuSupporter.watch(function () {
@@ -751,5 +858,5 @@ var DejaVuInsightsView = (function () {
     }
   }
 
-  return { init: init, setData: setData, render: renderAll };
+  return { init: init, setData: setData, render: renderAll, tabShown: tabShown };
 })();

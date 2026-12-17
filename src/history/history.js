@@ -5,11 +5,27 @@
 (function () {
   var allPlayers = [];
   var allRecords = {}; // battlenet_tag -> win/loss summary from getAllRecords(), or absent
-  var sortKey = 'last_seen';
-  var sortDir = -1; // most recent first by default
+  var matchCount = 0;
+  var sortKey = 'encounter_count';
+  var sortDir = -1; // most games first by default
 
-  var rowsEl, statusEl, searchEl, headerCells;
-  var modalBackdrop, modalName, modalTag, modalRecord, modalMatches, modalNotes, modalTags, modalNames, modalStatus;
+  // Which players the table lists. Most people are only ever met once, so it
+  // opens on the ones you've met again.
+  var KEY_PLAYERS_FILTER = 'dejavu.players.filter';
+  var PLAYER_FILTERS = [
+    { id: 'met', label: 'Met before', test: function (p) { return p.encounter_count > 1; } },
+    { id: 'notes', label: 'With notes', test: function (p) { return !!(p.notes || (p.tags && p.tags.length)); } },
+    { id: 'all', label: 'Everyone', test: function () { return true; } }
+  ];
+  var playersFilter = 'met';
+  try { playersFilter = localStorage.getItem(KEY_PLAYERS_FILTER) || 'met'; } catch (e) {}
+  // Rows drawn at a time. Drawing a whole history at once (4,000+ players) made
+  // every keystroke in the search box stutter.
+  var PLAYERS_PAGE = 100;
+  var playersShown = PLAYERS_PAGE;
+
+  var rowsEl, statusEl, searchEl, moreEl;
+  var modalBackdrop, modalName, modalTag, modalRecord, modalFacts, modalMatches, modalNotes, modalStatus;
   var activeTag = null;
 
   // Separate log file from the background window's (each window is its own JS
@@ -85,7 +101,7 @@
         // outside this window.
         key.textContent = DejaVuHotkeys.label(keys, row.name) || 'Not set';
         line.appendChild(key);
-        line.appendChild(document.createTextNode(' — ' + row.text));
+        line.appendChild(document.createTextNode(': ' + row.text));
         el.appendChild(line);
       });
     });
@@ -120,6 +136,7 @@
       DejaVuThemes.apply(DejaVuSettings.getEffectiveTheme());
     }
 
+    var LOCK_ICON = document.querySelector('.badge-choice .lock-ico').outerHTML;
     var cards = DejaVuThemes.list.map(function (theme) {
       var card = document.createElement('button');
       card.className = 'theme-card';
@@ -140,13 +157,8 @@
       card.appendChild(swatch);
       card.appendChild(name);
       if (!theme.free) {
-        // The same tag every other locked item carries, under the name rather
-        // than over the swatch, where a bright accent swallowed it.
-        var lock = document.createElement('span');
-        lock.className = 'lock';
-        lock.textContent = 'DejaVu+';
-        lock.title = 'Included with DejaVu+';
-        card.appendChild(lock);
+        name.insertAdjacentHTML('beforeend', LOCK_ICON);
+        card.title = 'Included with DejaVu+';
       }
       card.addEventListener('click', function () { chooseTheme(theme); });
       grid.appendChild(card);
@@ -174,6 +186,7 @@
       cards.forEach(function (card) {
         var theme = DejaVuThemes.get(card.getAttribute('data-theme-id'));
         card.classList.toggle('selected', theme.id === shown);
+        card.setAttribute('aria-pressed', theme.id === shown ? 'true' : 'false');
         card.classList.toggle('unlocked', theme.free || access);
       });
       var mode = access ? DejaVuSettings.getOpenMode() : 'start';
@@ -182,11 +195,14 @@
         radio.checked = radio.value === mode;
         radio.closest('.tier-row').classList.toggle('disabled', !access);
       });
-      document.getElementById('smart-lock').classList.toggle('hidden', access);
+      ['smart-lock', 'theme-lock', 'theme-lock-hint', 'badge-lock'].forEach(function (id) {
+        document.getElementById(id).classList.toggle('hidden', access);
+      });
       var badge = DejaVuSettings.getBadgeIcon();
       document.querySelectorAll('.badge-choice').forEach(function (btn) {
         var id = btn.getAttribute('data-badge');
         btn.classList.toggle('selected', id === badge);
+        btn.setAttribute('aria-pressed', id === badge ? 'true' : 'false');
         btn.classList.toggle('unlocked', id === 'default' || access);
         btn.disabled = id === 'pasik' && !access;
         btn.title = btn.disabled ? 'Included with DejaVu+' : '';
@@ -252,13 +268,14 @@
         setup: 'DejaVu+ is not available yet.',
         checking: 'Checking your subscription...',
         login: 'Sign in to Overwolf to get DejaVu+ or check your subscription.',
-        ready: state.owned ? 'DejaVu+ is active. Everything below is unlocked.' : 'Get DejaVu+ to unlock all of this.',
+        ready: state.owned ? 'DejaVu+ is active.' : 'Get DejaVu+ to unlock all of this.',
         error: 'Could not check your subscription. Check your connection and try again.',
         'rate-limited': 'Subscription checks are temporarily limited. Wait ' + state.retryAfterSeconds + ' seconds, then try again.'
       };
       document.getElementById('supporter-status').textContent = messages[state.status];
       buy.disabled = !state.canPurchase;
       buyBlock.classList.toggle('hidden', state.owned);
+      document.getElementById('plus-hero').classList.toggle('owned', state.owned);
       manage.classList.toggle('hidden', !state.owned);
       restore.disabled = state.status === 'checking' || state.status === 'setup';
       login.hidden = state.status !== 'login';
@@ -285,7 +302,28 @@
     });
   }
 
-  // Sessions (default) / Matches / Players. The sidebar stays on every tab.
+  // A row (or column) of tabs is one Tab stop; the arrow keys, Home and End move
+  // along it and open what they land on.
+  function arrowKeys(tablist) {
+    var tabs = [].slice.call(tablist.querySelectorAll('[role="tab"]'));
+    function paint() {
+      tabs.forEach(function (tab) { tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1; });
+    }
+    tablist.addEventListener('click', paint);
+    tablist.addEventListener('keydown', function (e) {
+      var at = tabs.indexOf(document.activeElement);
+      if (at === -1) return;
+      var to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      var next = tabs[(to + tabs.length) % tabs.length];
+      next.click();
+      next.focus();
+    });
+    paint();
+  }
+
+  // Sessions (default) / Matches / Players / Stats. The sidebar stays on every tab.
   function initTabs() {
     function showTab(name) {
       document.querySelectorAll('.tab-btn').forEach(function (btn) {
@@ -293,17 +331,20 @@
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
-      ['sessions', 'matches', 'players'].forEach(function (tab) {
+      ['sessions', 'matches', 'players', 'stats'].forEach(function (tab) {
         document.getElementById('tab-' + tab).classList.toggle('hidden', tab !== name);
       });
+      DejaVuInsightsView.tabShown(name);
       logDiag('tab -> ' + name);
     }
     document.querySelectorAll('.tab-btn').forEach(function (btn) {
       btn.addEventListener('click', function () { showTab(btn.getAttribute('data-tab')); });
     });
+    arrowKeys(document.getElementById('tabs'));
     DejaVuInsightsView.init({
       openPlayer: openModal,
       showTab: showTab,
+      setLevel: chooseLevel,
       openPlus: function () { document.getElementById('themes-btn').click(); }
     });
   }
@@ -340,65 +381,47 @@
     rowsEl = document.getElementById('rows');
     statusEl = document.getElementById('status');
     searchEl = document.getElementById('search');
-    headerCells = document.querySelectorAll('thead th');
+    moreEl = document.getElementById('players-more');
 
     modalBackdrop = document.getElementById('modal-backdrop');
     modalName = document.getElementById('modal-name');
     modalTag = document.getElementById('modal-tag');
     modalRecord = document.getElementById('modal-record');
+    modalFacts = document.getElementById('modal-facts');
     modalMatches = document.getElementById('modal-matches');
     modalNotes = document.getElementById('modal-notes');
-    modalTags = document.getElementById('modal-tags');
-    modalNames = document.getElementById('modal-names');
     modalStatus = document.getElementById('modal-status');
 
-    headerCells.forEach(function (th) {
-      var key = th.getAttribute('data-key');
-      if (!key) return; // derived columns (W/L splits) aren't backed by a plain sortable field
-      th.addEventListener('click', function () {
-        if (sortKey === key) {
-          sortDir = -sortDir;
-        } else {
-          sortKey = key;
-          sortDir = 1;
-        }
+    document.querySelectorAll('.th-btn[data-sort]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.getAttribute('data-sort');
+        // Numbers and dates start from the top: whoever clicks "Games" is
+        // looking for their regulars, not for a page of 1s. Names start at A.
+        if (sortKey === key) sortDir = -sortDir;
+        else { sortKey = key; sortDir = key === 'display_name' ? 1 : -1; }
+        playersShown = PLAYERS_PAGE;
         render();
       });
     });
 
-    searchEl.addEventListener('input', render);
+    searchEl.addEventListener('input', function () { playersShown = PLAYERS_PAGE; render(); });
+    moreEl.addEventListener('click', function () { playersShown += PLAYERS_PAGE; render(); });
     document.getElementById('export-btn').addEventListener('click', exportJson);
     document.getElementById('import-btn').addEventListener('click', function () {
       document.getElementById('import-file').click();
     });
     document.getElementById('import-file').addEventListener('change', importJson);
-    document.getElementById('clear-btn').addEventListener('click', clearHistory);
     document.getElementById('modal-close').addEventListener('click', function () { closeModal(); });
-    document.getElementById('modal-save').addEventListener('click', saveModal);
     document.getElementById('modal-delete').addEventListener('click', deleteFromModal);
+    modalNotes.addEventListener('input', queueSave);
+    modalNotes.addEventListener('blur', saveNow);
     modalBackdrop.addEventListener('click', function (e) {
       if (e.target === modalBackdrop) closeModal();
     });
 
-    var settingsBackdrop = document.getElementById('settings-backdrop');
-    var settingsPanel = document.getElementById('settings-modal');
-    function closeSettings() {
-      settingsBackdrop.classList.add('hidden');
-      Dialogs.closed(settingsPanel);
-    }
-    document.getElementById('settings-gear-btn').addEventListener('click', function () {
-      settingsBackdrop.classList.remove('hidden');
-      Dialogs.opened(settingsPanel, closeSettings);
-    });
-    document.getElementById('settings-close').addEventListener('click', closeSettings);
-    settingsBackdrop.addEventListener('click', function (e) {
-      if (e.target === settingsBackdrop) closeSettings();
-    });
-    document.querySelectorAll('.preset-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        applyPreset(btn.getAttribute('data-preset'));
-      });
-    });
+    initSettingsPanel();
+    initClearDialog();
+    initForgetDialog();
 
     var movableEl = document.getElementById('overlay-movable');
     movableEl.checked = DejaVuSettings.isOverlayMovable();
@@ -423,6 +446,9 @@
     initModeFilter();
     initTierPicker();
     initOverlayTogglePicker();
+    DejaVuLayoutPicker.mount(document.getElementById('layout-picker'), function (id) {
+      logDiag('overlay layout -> ' + id);
+    });
     renderHotkeys();
     initBackups();
     initRefreshOnFocus();
@@ -449,71 +475,77 @@
     });
   }
 
-  var TIER_HINTS = {
-    basic: 'Remembers who you met and when. Uses the least space.',
-    standard: 'Also remembers who won each match, so win/loss records work.',
-    full: 'Also remembers your kills and deaths against each player.'
-  };
-
-  function initTierPicker() {
-    var radios = document.querySelectorAll('input[name="tier"]');
-    var hintEl = document.getElementById('tier-hint');
-    var current = DejaVuSettings.getDetailLevel();
-
-    radios.forEach(function (radio) {
-      radio.checked = (radio.value === current);
-      radio.addEventListener('change', function () {
-        if (!radio.checked) return;
-        DejaVuSettings.setDetailLevel(radio.value);
-        hintEl.textContent = TIER_HINTS[radio.value] || '';
-        refreshOverlayToggleAvailability();
+  // Settings is a panel with sections down the side. It opens on the section
+  // last used while this window has been open.
+  function initSettingsPanel() {
+    var backdrop = document.getElementById('settings-backdrop');
+    var panel = document.getElementById('settings-modal');
+    var tabs = [].slice.call(document.querySelectorAll('.set-nav button'));
+    function showSection(id) {
+      tabs.forEach(function (tab) {
+        var on = tab.getAttribute('data-section') === id;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        document.getElementById(tab.getAttribute('aria-controls')).classList.toggle('hidden', !on);
       });
+      document.querySelector('.set-panes').scrollTop = 0;
+    }
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () { showSection(tab.getAttribute('data-section')); });
     });
-
-    hintEl.textContent = TIER_HINTS[current] || '';
+    arrowKeys(document.querySelector('.set-nav'));
+    function close() {
+      backdrop.classList.add('hidden');
+      Dialogs.closed(panel);
+    }
+    document.getElementById('settings-gear-btn').addEventListener('click', function () {
+      backdrop.classList.remove('hidden');
+      Dialogs.opened(panel, close);
+    });
+    document.getElementById('settings-close').addEventListener('click', close);
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) close(); });
   }
 
-  // Presets (2026-09-06 ask): a one-click bundle of tier + overlay toggles for
-  // people who don't want to think about the individual pieces below. Still
-  // just calls the same setters the individual controls use, so everything
-  // stays in sync — no separate "preset mode" state to fall out of sync with.
-  var PRESETS = {
-    basic: {
-      tier: 'basic',
-      toggles: { showRecency: true, showNotes: true, showRecord: false, showLastHero: false, showMostPlayedHero: false, showLifetimeKD: false, showMatchKD: false }
-    },
-    standard: {
-      tier: 'standard',
-      toggles: { showRecency: true, showNotes: true, showRecord: true, showLastHero: true, showMostPlayedHero: true, showLifetimeKD: false, showMatchKD: false }
-    },
-    full: {
-      tier: 'full',
-      toggles: { showRecency: true, showNotes: true, showRecord: true, showLastHero: true, showMostPlayedHero: true, showLifetimeKD: true, showMatchKD: true }
-    }
-  };
+  var LEVELS = DejaVuSettings.VALID_LEVELS; // ['basic', 'full'], least first
 
-  function applyPreset(name) {
-    var preset = PRESETS[name];
-    if (!preset) return;
-    logDiag('applyPreset: ' + name);
-
-    DejaVuSettings.setDetailLevel(preset.tier);
-    Object.keys(preset.toggles).forEach(function (key) {
-      DejaVuSettings.setOverlayToggle(key, preset.toggles[key]);
+  // How much is saved. Moving up also switches on the overlay stats the new
+  // level makes possible: that is what the old "quick presets" did, and without
+  // it someone who started on the Simple preset would move up and see nothing
+  // change. Moving down leaves the toggles alone; they grey out and come back.
+  function chooseLevel(level) {
+    var before = LEVELS.indexOf(DejaVuSettings.getDetailLevel());
+    var after = LEVELS.indexOf(level);
+    if (after === -1) return;
+    DejaVuSettings.setDetailLevel(level);
+    document.querySelectorAll('[data-toggle-row][data-requires]').forEach(function (row) {
+      var needs = LEVELS.indexOf(row.getAttribute('data-requires'));
+      if (needs > before && needs <= after) DejaVuSettings.setOverlayToggle(row.getAttribute('data-toggle-row'), true);
     });
+    logDiag('level -> ' + level);
+    paintLevel();
+    // With no matches yet, what the empty tabs say depends on the level.
+    if (!matchCount) DejaVuInsightsView.render();
+  }
 
-    // Re-sync the visible controls to match — same elements initTierPicker/
-    // initOverlayTogglePicker already wired, just re-reading the values we
-    // just set rather than re-attaching listeners.
+  function paintLevel() {
+    var level = DejaVuSettings.getDetailLevel();
     document.querySelectorAll('input[name="tier"]').forEach(function (radio) {
-      radio.checked = (radio.value === preset.tier);
+      radio.checked = radio.value === level;
+      radio.closest('.level').classList.toggle('selected', radio.checked);
     });
-    document.getElementById('tier-hint').textContent = TIER_HINTS[preset.tier] || '';
     document.querySelectorAll('input[data-toggle]').forEach(function (cb) {
-      var key = cb.getAttribute('data-toggle');
-      cb.checked = DejaVuSettings.getOverlayToggle(key);
+      cb.checked = DejaVuSettings.getOverlayToggle(cb.getAttribute('data-toggle'));
     });
     refreshOverlayToggleAvailability();
+  }
+
+  function initTierPicker() {
+    document.querySelectorAll('[data-level-size]').forEach(function (node) {
+      node.textContent = DejaVuSettings.LEVEL_SIZES[node.getAttribute('data-level-size')];
+    });
+    document.querySelectorAll('input[name="tier"]').forEach(function (radio) {
+      radio.addEventListener('change', function () { if (radio.checked) chooseLevel(radio.value); });
+    });
+    paintLevel();
   }
 
   // Independent of the tier picker above: what's tracked (tier) vs. what the
@@ -536,8 +568,8 @@
   function refreshOverlayToggleAvailability() {
     var tier = DejaVuSettings.getDetailLevel();
     document.querySelectorAll('[data-toggle-row]').forEach(function (rowEl) {
-      var requires = rowEl.getAttribute('data-requires'); // absent, 'standard', or 'full'
-      var available = !requires ? true : (requires === 'full' ? tier === 'full' : tier !== 'basic');
+      var requires = rowEl.getAttribute('data-requires'); // absent, or 'full'
+      var available = !requires || tier === 'full';
       rowEl.classList.toggle('disabled', !available);
       var cb = rowEl.querySelector('input[data-toggle]');
       if (cb) cb.disabled = !available;
@@ -545,7 +577,7 @@
   }
 
   function load() {
-    statusEl.textContent = 'Loading...';
+    if (!allPlayers.length) showStatus('Loading...');
     logDiag('load: getAllPlayers + getAllRecords start');
     Promise.all([
       DejaVuStorage.getAllPlayers(),
@@ -557,58 +589,115 @@
       // (see common/game-modes.js). Someone only ever met in excluded modes
       // drops out of the list, unless you've written notes or tags on them.
       var excludedTotals = results[2];
-      allPlayers = results[0].map(function (p) {
+      var players = results[0].map(DejaVuNames.withName);
+      allPlayers = players.map(function (p) {
         return DejaVuGameModes.applyExclusions(p, excludedTotals[p.battlenet_tag]);
       }).filter(function (p) {
         return !p.only_excluded || p.notes || (p.tags && p.tags.length);
       });
       allRecords = results[1];
       logDiag('load: resolved with ' + allPlayers.length + ' player(s), ' + Object.keys(allRecords).length + ' record(s)');
+      matchCount = results[3].encounters.length;
       render();
-      renderLeaderboards();
+      renderPeople();
       refreshRestoreOffer();
-      DejaVuInsightsView.setData(results[3], results[0]);
+      DejaVuInsightsView.setData(results[3], players);
       logDiag('load: ' + results[3].encounters.length + ' match(es) for Sessions/Matches');
-      logDiag('load: render + renderLeaderboards complete');
+      logDiag('load: render complete');
     }).catch(function (err) {
       logDiag('load: failed — ' + err);
-      statusEl.textContent = 'Could not load your history: ' + err;
+      showStatus('Could not load your history: ' + err);
     });
   }
 
-  function renderLeaderboards() {
-    renderLeaderboard('lb-teammate', 'as_teammate_count');
-    renderLeaderboard('lb-enemy', 'as_enemy_count');
-    renderLeaderboard('lb-kills', 'kills_on_them');
-    renderLeaderboard('lb-deaths', 'deaths_to_them');
+  // The sidebar: who you keep meeting, on each side. Both need at least two
+  // matches, because a list of people met once says nothing.
+  function renderPeople() {
+    renderPeopleList('lb-regulars', 'as_teammate_count', 'Nobody has been on your team twice yet.', function (p, record) {
+      if (!record || !(record.teammate_wins || record.teammate_losses)) return null;
+      return { text: record.teammate_wins + '–' + record.teammate_losses + ' together',
+        title: 'Won ' + record.teammate_wins + ', lost ' + record.teammate_losses + ' on your team' };
+    });
+    renderPeopleList('lb-rivals', 'as_enemy_count', 'Nobody has been against you twice yet.', function (p, record) {
+      if (p.kills_on_them || p.deaths_to_them) {
+        return { text: 'K/D ' + numCell(p.kills_on_them) + '/' + numCell(p.deaths_to_them),
+          title: 'You killed them ' + numCell(p.kills_on_them) + ', they killed you ' + numCell(p.deaths_to_them) };
+      }
+      if (!record || !(record.enemy_wins || record.enemy_losses)) return null;
+      return { text: record.enemy_wins + '–' + record.enemy_losses + ' against them',
+        title: 'Won ' + record.enemy_wins + ', lost ' + record.enemy_losses + ' against them' };
+    });
   }
 
-  function renderLeaderboard(elId, countKey) {
-    var el = document.getElementById(elId);
-    var top = allPlayers.filter(function (p) { return p[countKey] > 0; })
-      .sort(function (a, b) { return b[countKey] - a[countKey]; })
-      .slice(0, 5);
-
-    el.innerHTML = '';
+  function renderPeopleList(elId, countKey, emptyText, detail) {
+    var list = document.getElementById(elId);
+    function fights(p) { return numCell(p.kills_on_them) + numCell(p.deaths_to_them); }
+    var top = allPlayers.filter(function (p) { return p[countKey] > 1; })
+      .sort(function (a, b) {
+        return (b[countKey] - a[countKey]) || (fights(b) - fights(a)) || (numCell(b.last_seen) - numCell(a.last_seen));
+      }).slice(0, 5);
+    list.textContent = '';
     if (!top.length) {
-      var empty = document.createElement('li');
-      empty.className = 'leaderboard-empty';
-      empty.textContent = 'Nobody yet';
-      el.appendChild(empty);
+      list.appendChild(node('li', 'people-empty', emptyText));
       return;
     }
-
     top.forEach(function (p) {
       var li = document.createElement('li');
-      var name = document.createElement('span');
-      name.textContent = p.display_name;
-      var count = document.createElement('span');
-      count.className = 'lb-count';
-      count.textContent = p[countKey] + 'x';
-      li.appendChild(name);
-      li.appendChild(count);
-      el.appendChild(li);
+      var button = node('button', 'person');
+      button.type = 'button';
+      button.appendChild(face(mainHero(p)));
+      var who = node('span');
+      who.style.minWidth = 0;
+      who.appendChild(node('span', 'person-name', p.display_name));
+      var info = detail(p, allRecords[p.battlenet_tag]);
+      if (info) {
+        var sub = node('span', 'person-sub', info.text);
+        sub.title = info.title;
+        who.appendChild(sub);
+      }
+      button.appendChild(who);
+      button.appendChild(node('span', 'person-count', numCell(p[countKey]) + ' games'));
+      button.addEventListener('click', function () { openModal(p.battlenet_tag); });
+      li.appendChild(button);
+      list.appendChild(li);
     });
+  }
+
+  function node(tag, className, text) {
+    var n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function mainHero(p) {
+    var counts = p.hero_counts || {};
+    return Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0] || null;
+  }
+
+  // A hero portrait, or an empty tile when the hero isn't known.
+  function face(hero, className) {
+    var path = hero && DejaVuHeroIcons.resolve(hero);
+    var n = node(path ? 'img' : 'span', (className || 'face') + (path ? '' : ' hero-empty'));
+    if (path) { n.src = path; n.alt = ''; n.title = hero; }
+    return n;
+  }
+
+  // "20 min ago", "yesterday", "5 days ago"; a plain date after a month.
+  function formatAgo(timestamp) {
+    if (!timestamp) return '–';
+    var minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + ' min ago';
+    var then = new Date(timestamp), today = new Date();
+    then.setHours(0, 0, 0, 0); today.setHours(0, 0, 0, 0);
+    var days = Math.round((today - then) / 86400000);
+    if (days === 0) return Math.round(minutes / 60) + ' h ago';
+    if (days === 1) return 'yesterday';
+    if (days <= 30) return days + ' days ago';
+    var options = { month: 'short', day: 'numeric' };
+    if (then.getFullYear() !== today.getFullYear()) options.year = 'numeric';
+    return then.toLocaleDateString(undefined, options);
   }
 
   // Same shape as the Sessions and Matches tabs ("Dec 14, 09:04 PM"), with
@@ -622,24 +711,45 @@
     return date.toLocaleString(undefined, options);
   }
 
-  // record is one entry from getAllRecords() (or undefined if no completed
-  // matches together yet). Draws are only appended when there've been any,
-  // so the common case reads as a plain "3-1" rather than always "3-1-0".
-  function formatWL(record, winKey, lossKey, drawKey) {
-    if (!record) return '-';
-    var wins = record[winKey] || 0;
-    var losses = record[lossKey] || 0;
-    if (!wins && !losses) return '-';
-    return wins + '-' + losses;
+  // "41 20–19": matches on that side, then the record in them. The record is
+  // left out when no result is known (Basic level, or unfinished matches).
+  function sideCell(count, wins, losses) {
+    if (!numCell(count)) return '<span class="none">–</span>';
+    return numCell(count) + (wins || losses ? '<span class="wl">' + numCell(wins) + '–' + numCell(losses) + '</span>' : '');
+  }
+
+  function renderPlayersFilter(searching) {
+    var box = document.getElementById('players-filter');
+    var refocus = box.contains(document.activeElement);
+    box.textContent = '';
+    PLAYER_FILTERS.forEach(function (f) {
+      // A search always covers everyone, and the row says so.
+      var on = f.id === (searching ? 'all' : playersFilter);
+      var b = node('button', 'seg-btn' + (on ? ' active' : ''), f.label + ' ' + allPlayers.filter(f.test).length.toLocaleString());
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.addEventListener('click', function () { setPlayersFilter(f.id); });
+      box.appendChild(b);
+      if (on && refocus) b.focus();
+    });
+  }
+
+  function setPlayersFilter(id) {
+    playersFilter = id;
+    try { localStorage.setItem(KEY_PLAYERS_FILTER, id); } catch (e) {}
+    searchEl.value = '';
+    playersShown = PLAYERS_PAGE;
+    render();
   }
 
   function render() {
     logDiag('render start, ' + allPlayers.length + ' player(s) in memory, sortKey=' + sortKey);
     var query = searchEl.value.trim().toLowerCase();
+    var filter = PLAYER_FILTERS.filter(function (f) { return f.id === playersFilter; })[0] || PLAYER_FILTERS[0];
     // Notes and tags are searched too, so "toxic" or "duo" finds everyone
     // you've labelled that way.
     var filtered = allPlayers.filter(function (p) {
-      if (!query) return true;
+      if (!query) return filter.test(p);
       return [p.display_name, p.battlenet_tag, p.notes, (p.tags || []).join(' ')].some(function (field) {
         return typeof field === 'string' && field.toLowerCase().indexOf(query) !== -1;
       });
@@ -647,19 +757,20 @@
 
     filtered.sort(function (a, b) {
       var av = a[sortKey], bv = b[sortKey];
-      if (typeof av === 'string') av = av.toLowerCase();
-      if (typeof bv === 'string') bv = bv.toLowerCase();
+      if (sortKey === 'display_name') { av = String(av || '').toLowerCase(); bv = String(bv || '').toLowerCase(); }
+      else { av = numCell(av); bv = numCell(bv); }
       if (av < bv) return -1 * sortDir;
       if (av > bv) return 1 * sortDir;
-      return 0;
+      return numCell(b.last_seen) - numCell(a.last_seen);
     });
 
-    headerCells.forEach(function (th) {
-      var key = th.getAttribute('data-key');
-      th.classList.toggle('sorted', key === sortKey);
-      th.setAttribute('data-arrow', sortDir === 1 ? '▲' : '▼');
-      if (!key) return;
-      if (key === sortKey) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
+    renderPlayersFilter(!!query);
+    document.querySelectorAll('.th-btn[data-sort]').forEach(function (btn) {
+      btn.classList.toggle('sorted', btn.getAttribute('data-sort') === sortKey);
+      btn.setAttribute('data-arrow', sortDir === 1 ? '▲' : '▼');
+    });
+    document.querySelectorAll('#table-wrap th').forEach(function (th) {
+      if (th.querySelector('.sorted')) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
       else th.removeAttribute('aria-sort');
     });
 
@@ -669,41 +780,52 @@
     var focusedTag = focusedRow ? focusedRow.getAttribute('data-tag') : null;
 
     rowsEl.innerHTML = '';
-    filtered.forEach(function (p) {
-      var record = allRecords[p.battlenet_tag];
+    filtered.slice(0, playersShown).forEach(function (p) {
+      var record = allRecords[p.battlenet_tag] || {};
       var tr = document.createElement('tr');
       tr.setAttribute('data-tag', p.battlenet_tag);
+      var number = String(p.battlenet_tag).split('#')[1];
+      var kills = numCell(p.kills_on_them), deaths = numCell(p.deaths_to_them);
       // The name is a button so the keyboard can open the player; its click
       // bubbles to the row's handler below, which does the opening.
       tr.innerHTML =
-        '<td><button type="button" class="cell-btn">' + escapeHtml(p.display_name) + '</button></td>' +
-        '<td class="tag">' + escapeHtml(p.battlenet_tag) + '</td>' +
-        '<td>' + numCell(p.encounter_count) + '</td>' +
-        '<td>' + numCell(p.as_teammate_count) + '</td>' +
-        '<td>' + numCell(p.as_enemy_count) + '</td>' +
-        '<td>' + formatWL(record, 'wins', 'losses', 'draws') + '</td>' +
-        '<td>' + formatWL(record, 'teammate_wins', 'teammate_losses', 'teammate_draws') + '</td>' +
-        '<td>' + formatWL(record, 'enemy_wins', 'enemy_losses', 'enemy_draws') + '</td>' +
-        '<td>' + numCell(p.kills_on_them) + '</td>' +
-        '<td>' + numCell(p.deaths_to_them) + '</td>' +
-        '<td>' + formatDate(p.first_seen) + '</td>' +
-        '<td>' + formatDate(p.last_seen) + '</td>';
+        '<td><div class="who"><div><button type="button" class="cell-btn">' + escapeHtml(p.display_name) + '</button>' +
+          (number ? '<span class="tag">#' + escapeHtml(number) + '</span>' : '') + '</div></div></td>' +
+        '<td class="games">' + numCell(p.encounter_count) + '</td>' +
+        '<td>' + sideCell(p.as_teammate_count, record.teammate_wins, record.teammate_losses) + '</td>' +
+        '<td>' + sideCell(p.as_enemy_count, record.enemy_wins, record.enemy_losses) + '</td>' +
+        '<td>' + (kills || deaths ? kills + ' / ' + deaths : '<span class="none">–</span>') + '</td>' +
+        '<td>' + escapeHtml(formatAgo(p.last_seen)) + '</td>';
+      var who = tr.querySelector('.who');
+      who.insertBefore(face(mainHero(p)), who.firstChild);
+      if (p.last_seen) tr.lastChild.title = formatDate(p.last_seen);
       tr.addEventListener('click', function () { openModal(p.battlenet_tag); });
       rowsEl.appendChild(tr);
       if (p.battlenet_tag === focusedTag) tr.querySelector('.cell-btn').focus();
     });
 
-    if (!allPlayers.length) {
-      statusEl.textContent = 'No players yet. Play a match to start building history.';
-      statusEl.style.display = '';
-    } else if (!filtered.length) {
-      statusEl.textContent = 'Nobody matches "' + query + '"';
-      statusEl.style.display = '';
-    } else {
-      statusEl.style.display = 'none';
-    }
+    var left = filtered.length - playersShown;
+    moreEl.classList.toggle('hidden', left <= 0);
+    if (left > 0) moreEl.textContent = 'Show ' + Math.min(left, PLAYERS_PAGE) + ' more of ' + filtered.length.toLocaleString();
 
-    logDiag('render done, ' + filtered.length + ' row(s) drawn');
+    if (filtered.length) showStatus('');
+    else if (!allPlayers.length) showStatus('Play a match and everyone you meet shows up here.');
+    else if (query) showStatus('Nobody matches "' + searchEl.value.trim() + '".');
+    else if (filter.id === 'notes') showStatus('No notes or tags yet. Open a player to add one, and you’ll see it in the overlay next time you meet.');
+    else showStatus('You haven’t met anyone twice yet.', 'Show everyone', function () { setPlayersFilter('all'); });
+
+    logDiag('render done, ' + Math.min(filtered.length, playersShown) + ' of ' + filtered.length + ' row(s) drawn');
+  }
+
+  function showStatus(text, action, onAction) {
+    statusEl.textContent = '';
+    statusEl.style.display = text ? '' : 'none';
+    if (!text) return;
+    statusEl.appendChild(node('div', 'empty-text', text));
+    if (!action) return;
+    var b = node('button', null, action);
+    b.addEventListener('click', onAction);
+    statusEl.appendChild(b);
   }
 
   function escapeHtml(str) {
@@ -731,7 +853,7 @@
   }
 
   function exportJson() {
-    var statusEl = document.getElementById('export-status');
+    var statusEl = document.getElementById('data-status');
     var now = new Date();
     var filePath = overwolf.io.paths.documents + '\\DejaVu-OW\\exports\\players-' + timestampForFilename(now) + '.json';
 
@@ -761,7 +883,7 @@
   // than asking the user to type a path. See DejaVuStorage.importPlayers for
   // the actual merge rule.
   function importJson(event) {
-    var statusEl = document.getElementById('import-status');
+    var statusEl = document.getElementById('data-status');
     var file = event.target.files && event.target.files[0];
     event.target.value = ''; // allow re-selecting the same file next time
     if (!file) return;
@@ -870,7 +992,7 @@
       logDiag('restore from ' + restoreOffer.path + ': ' + JSON.stringify(summary));
       DejaVuBackup.releaseProtection();
       document.getElementById('restore-offer').classList.add('hidden');
-      document.getElementById('import-status').textContent = restoreMessage(summary);
+      document.getElementById('data-status').textContent = restoreMessage(summary);
       load();
     }).catch(function (err) {
       logDiag('restore failed: ' + err);
@@ -878,18 +1000,75 @@
     });
   }
 
-  function clearHistory() {
-    var statusEl = document.getElementById('clear-status');
-    if (!confirm('Delete all ' + allPlayers.length + ' players? This cannot be undone.')) return;
+  // Clearing asks in its own panel, because it has to say what happens to the
+  // backups: they stay unless you say otherwise, and then can bring it all back.
+  function initClearDialog() {
+    var backdrop = document.getElementById('clear-backdrop');
+    var panel = document.getElementById('clear-modal');
+    var erase = document.getElementById('clear-erase');
+    var confirmBtn = document.getElementById('clear-confirm');
+    var status = document.getElementById('clear-status');
 
-    DejaVuStorage.clearAllPlayers().then(function () {
-      statusEl.textContent = 'History cleared.';
-      load();
-    }).catch(function (err) {
-      statusEl.textContent = 'Could not clear history: ' + err;
+    function close() {
+      backdrop.classList.add('hidden');
+      Dialogs.closed(panel);
+    }
+    document.getElementById('clear-btn').addEventListener('click', function () {
+      status.textContent = '';
+      erase.checked = false;
+      confirmBtn.disabled = false;
+      document.getElementById('clear-text').textContent = 'This removes ' + allPlayers.length.toLocaleString() + ' players and ' +
+        matchCount.toLocaleString() + ' matches from DejaVu, with your notes and tags.';
+      var backups = document.getElementById('clear-backups');
+      backups.classList.add('hidden');
+      DejaVuBackup.findLatest(function (latest) {
+        backups.classList.toggle('hidden', !latest);
+        if (latest) {
+          document.getElementById('clear-backups-text').textContent = 'Your backups stay in Documents\\DejaVu-OW\\backups, and DejaVu will offer to restore the newest one (' +
+            formatDate(Date.parse(latest.at)) + ', ' + latest.players.toLocaleString() + ' players).';
+        }
+      });
+      backdrop.classList.remove('hidden');
+      Dialogs.opened(panel, close);
     });
+    document.getElementById('clear-cancel').addEventListener('click', close);
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) close(); });
+
+    confirmBtn.addEventListener('click', function () {
+      confirmBtn.disabled = true;
+      var alsoBackups = erase.checked;
+      DejaVuStorage.clearAllPlayers().then(function () {
+        logDiag('history cleared, erase backups = ' + alsoBackups);
+        if (!alsoBackups) {
+          // Keep the newest backup out of the rotation, so playing on doesn't
+          // overwrite the only way back.
+          DejaVuBackup.protectNewestIfEmpty();
+          finish('History cleared. Your backups are still there.');
+          return;
+        }
+        DejaVuBackup.eraseAll(function (ok) {
+          if (ok) { finish('History and backups cleared.'); return; }
+          status.textContent = 'History cleared, but a backup could not be erased. Delete the files in Documents\\DejaVu-OW\\backups yourself.';
+          load();
+        });
+      }).catch(function (err) {
+        confirmBtn.disabled = false;
+        status.textContent = 'Could not clear history: ' + err;
+      });
+    });
+
+    function finish(message) {
+      document.getElementById('data-status').textContent = message;
+      close();
+      load();
+    }
   }
 
+  // ---- the player popup -----------------------------------------------------
+
+  function activePlayer() {
+    return allPlayers.filter(function (p) { return p.battlenet_tag === activeTag; })[0] || null;
+  }
 
   function openModal(tag) {
     logDiag('openModal: ' + tag);
@@ -900,15 +1079,19 @@
     }
 
     activeTag = tag;
-    modalStatus.textContent = '';
+    activeTags = (player.tags || []).slice();
+    modalStatus.textContent = 'Notes and tags save by themselves.';
     modalName.textContent = player.display_name;
     modalTag.textContent = player.battlenet_tag;
     modalNotes.value = player.notes || '';
-    modalTags.value = (player.tags || []).join(', ');
+    var faceEl = document.getElementById('modal-face');
+    faceEl.textContent = '';
+    faceEl.appendChild(face(mainHero(player)));
 
-    renderNameHistory(player);
-    modalRecord.textContent = 'Loading...';
+    renderTags();
+    renderRecord(null, player);
     modalBackdrop.classList.remove('hidden');
+    document.getElementById('modal').scrollTop = 0;
     // If saving redrew the table, the name button that opened this is gone;
     // focus goes back to the same player's new one.
     Dialogs.opened(document.getElementById('modal'), closeModal, function () {
@@ -919,23 +1102,23 @@
 
     DejaVuStorage.getRecordAgainst(tag).then(function (summary) {
       logDiag('openModal: getRecordAgainst resolved for ' + tag);
-      renderRecord(summary, player);
+      if (activeTag === tag) renderRecord(summary, player);
     }).catch(function (err) {
       logDiag('openModal: getRecordAgainst failed for ' + tag + ': ' + err);
-      modalRecord.textContent = 'Could not load: ' + err;
+      if (activeTag === tag) modalFacts.textContent = 'Could not load your record: ' + err;
     });
 
     modalMatches.textContent = 'Loading...';
-    DejaVuStorage.getMatchesWithPlayer(tag, RECENT_MATCHES_SHOWN).then(function (matches) {
+    DejaVuStorage.getMatchesWithPlayer(tag).then(function (matches) {
       if (activeTag !== tag) return; // another player was opened meanwhile
-      renderMatches(matches);
+      renderMatches(matches, RECENT_MATCHES_SHOWN);
     }).catch(function (err) {
       logDiag('openModal: getMatchesWithPlayer failed for ' + tag + ': ' + err);
-      modalMatches.textContent = 'Could not load: ' + err;
+      if (activeTag === tag) modalMatches.textContent = 'Could not load: ' + err;
     });
   }
 
-  var RECENT_MATCHES_SHOWN = 10;
+  var RECENT_MATCHES_SHOWN = 5;
 
   var RESULT_LABELS = {
     victory: { text: 'W', title: 'Won' },
@@ -943,175 +1126,283 @@
     draw: { text: 'D', title: 'Draw' }
   };
 
-  // Plan §11 B1: one line per shared match. These rows have been written since
-  // Standard tier existed, but nothing showed them until now. Built as nodes,
-  // since hero names come from GEP and an imported backup.
-  function renderMatches(matches) {
+  // Plan §11 B1: one line per shared match, newest first. Built as nodes, since
+  // hero names come from GEP and an imported backup.
+  function renderMatches(matches, limit) {
     modalMatches.textContent = '';
     if (!matches.length) {
-      var empty = document.createElement('div');
-      empty.className = 'leaderboard-empty';
-      empty.textContent = 'No matches on record yet (needs Standard or Full).';
-      modalMatches.appendChild(empty);
+      modalMatches.appendChild(node('div', 'none', DejaVuSettings.getDetailLevel() === 'basic' ?
+        'Matches aren’t being saved on the Basic level.' : 'No saved matches together yet.'));
       return;
     }
 
-    matches.forEach(function (m) {
-      var row = document.createElement('div');
-      row.className = 'match-row';
-
+    matches.slice(0, limit).forEach(function (m) {
+      var row = node('div', 'match-row');
       var label = RESULT_LABELS[m.result];
-      var result = document.createElement('span');
-      result.className = 'match-result ' + (label ? m.result : 'unknown');
-      result.textContent = label ? label.text : '?';
+      var result = node('span', 'match-result ' + (label ? m.result : 'unknown'), label ? label.text : '?');
       result.title = label ? label.title : 'No result recorded';
       row.appendChild(result);
-
-      var heroPath = DejaVuHeroIcons.resolve(m.hero_name);
-      var hero;
-      if (heroPath) {
-        hero = document.createElement('img');
-        hero.src = heroPath;
-        hero.alt = m.hero_name;
-        hero.title = m.hero_name;
-      } else {
-        hero = document.createElement('span');
-        hero.className = 'match-hero-empty';
-      }
-      row.appendChild(hero);
-
-      var date = document.createElement('span');
-      date.className = 'match-date';
-      date.textContent = formatDate(m.timestamp);
-      row.appendChild(date);
-
-      var mode = document.createElement('span');
-      mode.className = 'match-mode';
-      mode.textContent = DejaVuGameModes.label(m.mode);
+      row.appendChild(face(m.hero_name, 'match-hero'));
+      row.appendChild(node('span', 'match-date', formatDate(m.timestamp)));
+      row.appendChild(node('span', 'match-mode', DejaVuGameModes.label(m.mode)));
       if (!m.counted) {
         row.classList.add('not-counted');
         row.title = 'Not counted in stats (game mode unticked in Settings)';
       }
-      row.appendChild(mode);
-
-      var side = document.createElement('span');
-      if (m.was_teammate === true || m.was_teammate === false) {
-        side.className = 'match-side ' + (m.was_teammate ? 'with' : 'against');
-        side.textContent = m.was_teammate ? 'With you' : 'Against you';
-      } else {
-        side.className = 'match-side';
-      }
-      row.appendChild(side);
-
+      row.appendChild(node('span', 'match-side',
+        m.was_teammate === true ? 'With you' : m.was_teammate === false ? 'Against you' : ''));
       if (m.kills || m.deaths) {
-        var kd = document.createElement('span');
-        kd.className = 'match-kd';
-        kd.textContent = 'K/D ' + m.kills + '/' + m.deaths;
+        var kd = node('span', 'match-kd', 'K/D ' + m.kills + '/' + m.deaths);
         kd.title = 'You killed them ' + m.kills + ', they killed you ' + m.deaths;
         row.appendChild(kd);
       }
-
       modalMatches.appendChild(row);
+    });
+
+    if (matches.length > limit) {
+      var more = node('button', 'link-btn more', 'Show all ' + matches.length);
+      more.type = 'button';
+      more.style.marginTop = '6px';
+      more.addEventListener('click', function () { renderMatches(matches, matches.length); });
+      modalMatches.appendChild(more);
+    }
+  }
+
+  // Totals as tiles. A side you've never met them on says "None" instead of
+  // "won 0, lost 0"; one with no known results gives the number of matches.
+  function renderRecord(summary, player) {
+    modalRecord.textContent = '';
+    function tile(value, label, title) {
+      var box = node('div');
+      box.appendChild(node('b', null, value));
+      box.appendChild(node('span', null, label));
+      if (title) box.title = title;
+      modalRecord.appendChild(box);
+    }
+    function side(count, wins, losses, label) {
+      if (wins || losses) tile(wins + '–' + losses, label, 'Won ' + wins + ', lost ' + losses);
+      else tile(count ? count + (count === 1 ? ' game' : ' games') : 'None', label);
+    }
+    var s = summary || {};
+    var games = numCell(player.encounter_count);
+    tile(String(games), games === 1 ? 'game together' : 'games together');
+    side(numCell(player.as_teammate_count), s.teammate_wins, s.teammate_losses, 'on your team');
+    side(numCell(player.as_enemy_count), s.enemy_wins, s.enemy_losses, 'against you');
+    var kills = numCell(player.kills_on_them), deaths = numCell(player.deaths_to_them);
+    if (kills || deaths) tile(kills + '/' + deaths, 'your K/D on them', 'You killed them ' + kills + ', they killed you ' + deaths);
+
+    modalFacts.textContent = '';
+    function fact(text, className) {
+      if (modalFacts.childNodes.length) modalFacts.appendChild(document.createTextNode(' · '));
+      modalFacts.appendChild(node('span', className, text));
+    }
+    if (s.streak_count > 1) {
+      if (s.streak_type === 'victory') fact('Won the last ' + s.streak_count, 'streak-win');
+      else if (s.streak_type === 'defeat') fact('Lost the last ' + s.streak_count, 'streak-loss');
+    }
+    if (player.first_seen) fact('First met ' + formatDate(player.first_seen));
+    var names = (player.name_history || []).map(function (entry) { return DejaVuNames.display(player.battlenet_tag, entry.name); })
+      .filter(function (name, i, all) { return name && name !== player.display_name && all.indexOf(name) === i; });
+    if (names.length) fact('Also known as ' + names.join(', '));
+  }
+
+  // ---- tags: chips you add and remove ----
+
+  var activeTags = [];
+  var TAG_SUGGESTIONS = 6;
+
+  function renderTags(adding) {
+    var box = document.getElementById('modal-tags');
+    box.textContent = '';
+    activeTags.forEach(function (tag) {
+      var chip = node('span', 'chip', tag);
+      var remove = node('button', null, '×');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove tag ' + tag);
+      remove.addEventListener('click', function () {
+        activeTags = activeTags.filter(function (t) { return t !== tag; });
+        renderTags();
+        box.querySelector('.chip-btn').focus();
+        saveNow();
+      });
+      chip.appendChild(remove);
+      box.appendChild(chip);
+    });
+
+    if (!adding) {
+      var add = node('button', 'chip-btn', 'Add tag');
+      add.type = 'button';
+      add.addEventListener('click', function () { renderTags(true); });
+      box.appendChild(add);
+      renderSuggestions(null);
+      return;
+    }
+
+    var input = node('input');
+    input.id = 'tag-input';
+    input.type = 'text';
+    input.maxLength = 24;
+    input.placeholder = 'e.g. Friend';
+    input.setAttribute('aria-label', 'New tag');
+    input.addEventListener('input', function () { renderSuggestions(input); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        // Ready for the next tag; Enter on an empty box means you're done.
+        var typed = !!input.value.trim();
+        addTags(input.value);
+        finishInput(typed);
+        if (!typed) box.querySelector('.chip-btn').focus();
+      } else if (e.key === 'Escape') {
+        // Closes the input only, not the whole popup.
+        e.stopPropagation();
+        e.preventDefault();
+        finishInput(false);
+        box.querySelector('.chip-btn').focus();
+      }
+    });
+    // Redrawing the row removes the input, and that fires a blur of its own;
+    // `finished` is what tells it apart from the user clicking away.
+    var finished = false;
+    function finishInput(keepAdding) {
+      finished = true;
+      renderTags(keepAdding);
+    }
+    input.finish = finishInput;
+    input.addEventListener('blur', function () {
+      if (finished || !activeTag) return;
+      addTags(input.value);
+      finishInput(false);
+    });
+    box.appendChild(input);
+    renderSuggestions(input);
+    input.focus();
+  }
+
+  // Adds one tag, or several separated by commas. False if nothing was new.
+  function addTags(text) {
+    var added = false;
+    text.split(',').map(function (t) { return t.trim(); }).filter(Boolean).forEach(function (t) {
+      if (activeTags.some(function (have) { return have.toLowerCase() === t.toLowerCase(); })) return;
+      activeTags.push(t);
+      added = true;
+    });
+    if (added) saveNow();
+    return added;
+  }
+
+  // Tags you've put on other people, most used first, while you're adding one.
+  function renderSuggestions(input) {
+    var box = document.getElementById('tag-suggestions');
+    box.textContent = '';
+    var counts = {};
+    if (input) {
+      allPlayers.forEach(function (p) { (p.tags || []).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; }); });
+    }
+    var typed = input ? input.value.trim().toLowerCase() : '';
+    var have = activeTags.map(function (t) { return t.toLowerCase(); });
+    var found = Object.keys(counts).filter(function (t) {
+      return have.indexOf(t.toLowerCase()) === -1 && t.toLowerCase().indexOf(typed) !== -1;
+    }).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, TAG_SUGGESTIONS);
+    box.classList.toggle('hidden', !found.length);
+    found.forEach(function (tag) {
+      var b = node('button', 'chip-btn', tag);
+      b.type = 'button';
+      b.tabIndex = -1; // typing it and pressing Enter is the keyboard's way
+      // mousedown would blur the input first and redraw this list away.
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function () { addTags(tag); input.finish(true); });
+      box.appendChild(b);
     });
   }
 
-  // Closing the panel (×, Esc, a click outside) keeps what was typed into
-  // Notes or Tags instead of silently dropping it: it saves, the same as the
-  // Save button would. Only a delete closes without saving.
+  // ---- saving: by itself, shortly after you stop typing ----
+
+  var SAVE_DELAY_MS = 600;
+  var saveTimer = null;
+
+  function modalEdited() {
+    var player = activePlayer();
+    if (!player) return false;
+    return modalNotes.value !== (player.notes || '') || activeTags.join('\n') !== (player.tags || []).join('\n');
+  }
+
+  function queueSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, SAVE_DELAY_MS);
+  }
+
+  // Writes the note and tags, then changes the same two fields on the player
+  // already in memory. It must not swap in a fresh player list: those rows
+  // still include game modes left out in Settings (load() takes them out), so
+  // doing that used to put every excluded match back into the table.
+  function saveNow() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!activeTag || !modalEdited()) return;
+    var tag = activeTag, player = activePlayer();
+    var fields = { notes: modalNotes.value, tags: activeTags.slice() };
+    DejaVuStorage.updatePlayerFields(tag, fields).then(function () {
+      logDiag('saved notes/tags for ' + tag);
+      player.notes = fields.notes;
+      player.tags = fields.tags;
+      if (activeTag === tag) modalStatus.textContent = 'Saved.';
+      render();
+    }).catch(function (err) {
+      logDiag('saving notes/tags failed for ' + tag + ': ' + err);
+      if (activeTag === tag) modalStatus.textContent = 'Could not save: ' + err;
+    });
+  }
+
+  // However the popup is closed (×, Esc, a click outside), what was typed is
+  // saved. Only a delete closes without saving.
   function closeModal(options) {
     logDiag('closeModal');
-    if (!(options && options.discard) && modalEdited()) {
-      logDiag('closeModal: saving unsaved notes/tags for ' + activeTag);
-      saveModal();
+    if (options && options.discard) {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = null;
+    } else {
+      var input = document.getElementById('tag-input');
+      if (input) addTags(input.value);
+      saveNow();
     }
     modalBackdrop.classList.add('hidden');
     activeTag = null;
     Dialogs.closed(document.getElementById('modal'));
   }
 
-  function modalTagList() {
-    return modalTags.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
-  }
-
-  function modalEdited() {
-    if (!activeTag) return false;
-    var player = allPlayers.filter(function (p) { return p.battlenet_tag === activeTag; })[0];
-    if (!player) return false;
-    return modalNotes.value !== (player.notes || '') ||
-      modalTagList().join('\n') !== (player.tags || []).join('\n');
-  }
-
-  function renderNameHistory(player) {
-    modalNames.innerHTML = '';
-    var history = player.name_history || [];
-    if (!history.length) {
-      modalNames.innerHTML = '<div class="leaderboard-empty">Always seen under this name</div>';
-      return;
-    }
-    // most recent first
-    history.slice().reverse().forEach(function (entry) {
-      var div = document.createElement('div');
-      div.textContent = entry.name + ' (' + formatDate(entry.timestamp) + ')';
-      modalNames.appendChild(div);
-    });
-  }
-
-  function renderRecord(summary, player) {
-    var lines = [];
-
-    if (summary) {
-      lines.push('Overall: won ' + summary.wins + ', lost ' + summary.losses);
-      lines.push('On your team: won ' + summary.teammate_wins + ', lost ' + summary.teammate_losses);
-      lines.push('Against you: won ' + summary.enemy_wins + ', lost ' + summary.enemy_losses);
-    } else {
-      lines.push('No finished matches together yet.');
-    }
-
-    var kills = player.kills_on_them || 0;
-    var deaths = player.deaths_to_them || 0;
-    if (kills || deaths) {
-      lines.push('You killed them ' + kills + ', they killed you ' + deaths + '.');
-    }
-
-    var streakLine = '';
-    if (summary && summary.streak_type === 'victory') {
-      streakLine = '<span class="streak-win">Current streak: ' + summary.streak_count + ' win' + (summary.streak_count > 1 ? 's' : '') + '</span>';
-    } else if (summary && summary.streak_type === 'defeat') {
-      streakLine = '<span class="streak-loss">Current streak: ' + summary.streak_count + ' loss' + (summary.streak_count > 1 ? 'es' : '') + '</span>';
-    }
-
-    modalRecord.innerHTML = lines.map(escapeHtml).join('<br>') + (streakLine ? '<br>' + streakLine : '');
-  }
-
-  function saveModal() {
-    if (!activeTag) return;
-    var tags = modalTagList();
-
-    DejaVuStorage.updatePlayerFields(activeTag, {
-      notes: modalNotes.value,
-      tags: tags
-    }).then(function () {
-      modalStatus.textContent = 'Saved.';
-      return DejaVuStorage.getAllPlayers();
-    }).then(function (players) {
-      allPlayers = players;
-      render();
-    }).catch(function (err) {
-      modalStatus.textContent = 'Could not save: ' + err;
-    });
-  }
-
+  // Asks in the app's own panel, on top of the popup it was opened from.
   function deleteFromModal() {
     if (!activeTag) return;
-    var player = allPlayers.filter(function (p) { return p.battlenet_tag === activeTag; })[0];
-    var label = player ? player.display_name : activeTag;
-    if (!confirm('Forget ' + label + ' completely? This cannot be undone.')) return;
+    var player = activePlayer();
+    document.getElementById('forget-title').textContent = 'Forget ' + (player ? player.display_name : activeTag) + '?';
+    document.getElementById('forget-status').textContent = '';
+    document.getElementById('forget-confirm').disabled = false;
+    document.getElementById('forget-backdrop').classList.remove('hidden');
+    Dialogs.opened(document.getElementById('forget-modal'), closeForget);
+  }
 
-    DejaVuStorage.deletePlayer(activeTag).then(function () {
-      closeModal({ discard: true });
-      load();
-    }).catch(function (err) {
-      modalStatus.textContent = 'Could not delete: ' + err;
+  function closeForget() {
+    document.getElementById('forget-backdrop').classList.add('hidden');
+    Dialogs.closed(document.getElementById('forget-modal'));
+  }
+
+  function initForgetDialog() {
+    var backdrop = document.getElementById('forget-backdrop');
+    var confirmBtn = document.getElementById('forget-confirm');
+    document.getElementById('forget-cancel').addEventListener('click', closeForget);
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) closeForget(); });
+    confirmBtn.addEventListener('click', function () {
+      if (!activeTag) return;
+      confirmBtn.disabled = true;
+      DejaVuStorage.deletePlayer(activeTag).then(function () {
+        closeForget();
+        closeModal({ discard: true });
+        load();
+      }).catch(function (err) {
+        confirmBtn.disabled = false;
+        document.getElementById('forget-status').textContent = 'Could not delete: ' + err;
+      });
     });
   }
 

@@ -48,6 +48,15 @@ function enc(start, opts = {}) {
     I.modeGroup({ game_type: 'ARCADE' }), I.modeGroup({ game_mode: '029' }), I.modeGroup({})
   ], ['competitive', 'quickplay', 'other', 'other', 'other']);
   const rows = [enc(T0, { game_type: 'DEATHMATCH' }), enc(T0 + MIN, { game_type: 'RANKED' }), enc(T0 + 2 * MIN, { game_type: null })];
+  const lob = (id, o) => Object.assign({ encounter_id: id, timestamp: 1e12, result: null }, o);
+  const seen = { b: [{}], c: [{}], d: [{}], e: [{}] };
+  check('abandoned lobbies left out, the rest kept', I.visible([
+    lob('a', {}),                                  // nobody was ever seen
+    lob('b', { ended_at: 1e12 + 60000 }),          // over within two minutes
+    lob('c', { ended_at: 1e12 + 600000 }),         // long, the result just never came
+    lob('d', {}),                                  // still running, or from before ended_at existed
+    lob('e', { result: 'victory', ended_at: 1e12 + 30000 }) // has a result, however short
+  ], [], seen).map(r => r.encounter_id), ['c', 'd', 'e']);
   check('excluded modes hidden, unknown kept', I.visible(rows, ['deathmatch']).map(r => r.game_type || 'none'), ['RANKED', 'none']);
 }
 

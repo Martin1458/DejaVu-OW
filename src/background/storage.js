@@ -1,7 +1,7 @@
 // Storage Layer (see DEJAVU_OW_PLAN.md §4, §7) — thin wrapper over IndexedDB.
 // Phase 2 scope: Basic-tier writes only (players store, aggregate counters).
 // The encounters/encounter_participants stores are created now so the schema
-// doesn't need a version bump when Standard/Full tiers (Phase 5) start writing
+// doesn't need a version bump when the Full tier (Phase 5) start writing
 // per-match rows into them.
 
 var DejaVuStorage = (function () {
@@ -181,7 +181,7 @@ var DejaVuStorage = (function () {
     });
   }
 
-  // Standard tier (see DEJAVU_OW_PLAN.md §5): one row per match. Created at
+  // Full tier (see DEJAVU_OW_PLAN.md §5): one row per match. Created at
   // match_start rather than match_end for the same reason recordEncounter fires
   // per-sighting instead of buffering — match_end/game_exit aren't guaranteed
   // to fire, so a match with no finalize step should still leave a usable row.
@@ -234,7 +234,7 @@ var DejaVuStorage = (function () {
     return (heroName && heroName !== 'UNKNOWN') ? heroName : null;
   }
 
-  // Standard tier: links one recognized player to one match (§4.3). was_teammate
+  // Full tier: links one recognized player to one match (§4.3). was_teammate
   // may be undefined if GEP hasn't resolved team info for this slot yet. heroName
   // (plan §11 C2) is whatever hero they were on at the moment we wrote this row —
   // in practice almost always "UNKNOWN"/null, since recognition happens within a
@@ -310,7 +310,7 @@ var DejaVuStorage = (function () {
 
   // Most recent *completed* (non-null result) encounter this player was part of —
   // used for the overlay's "last time you played, you won/lost" badge. Only
-  // Standard/Full-tier history produces any encounter_participants rows at all,
+  // Full-tier history produces any encounter_participants rows at all,
   // so this resolves to null for anyone only ever seen under Basic tier.
   function getLastResult(tag) {
     return getParticipantsForPlayer(tag).then(function (participantRows) {
@@ -399,7 +399,7 @@ var DejaVuStorage = (function () {
   // the first sighting), not per roster tick, so a full match on one hero is
   // one increment, not hundreds — a rough "how often picked" proxy rather
   // than time-weighted, but simple and avoids inflating by tick frequency.
-  // Standard+ tier only, same as the rest of the hero-history features (C2).
+  // Full tier only, same as the rest of the hero-history features (C2).
   function bumpHeroPick(tag, heroName) {
     if (!heroName) return Promise.resolve();
     return open().then(function (db) {
@@ -469,7 +469,7 @@ var DejaVuStorage = (function () {
   // wants the most recent match that has a *real hero* on record, whereas this
   // wants the most recent match full stop, since the relationship is known for
   // every row (was_teammate comes from identity fields, which §10 confirms GEP
-  // never nulls out) while the hero often isn't. Standard+ tier only, same as
+  // never nulls out) while the hero often isn't. Full tier only, same as
   // everything else backed by encounter_participants.
   function getLastEncounter(tag) {
     return getParticipantsForPlayer(tag).then(function (participantRows) {

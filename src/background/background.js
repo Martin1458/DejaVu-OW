@@ -60,6 +60,7 @@ DejaVuSupporter.start();
 // subscription", so smart-open doesn't wait for the 5-minute poll.
 overwolf.windows.onMessageReceived.addListener(function (message) {
   if (message && message.id === 'supporter-refresh') DejaVuSupporter.refresh();
+  if (message && message.id === 'overlay-layout-changed') DejaVuOverlayController.refreshLayout();
 });
 
 overwolf.settings.hotkeys.onPressed.addListener(function (event) {

@@ -26,10 +26,21 @@ var DejaVuInsights = (function () {
     return !group || group === 'all' || modeGroup(enc) === group;
   }
 
-  // Modes excluded in Settings are hidden from Sessions and Matches entirely.
-  function visible(encounters, excluded) {
+  // A lobby that never became a match: no result, and either nobody was ever
+  // seen in it or it was over within two minutes. Saved all the same, but shown
+  // as matches they only padded the numbers ("16 matches, 6–2").
+  var ABANDONED_MS = 2 * 60 * 1000;
+  function isAbandoned(enc, participantsByEnc) {
+    if (enc.result) return false;
+    if (participantsByEnc && !(participantsByEnc[enc.encounter_id] || []).length) return true;
+    return !!enc.ended_at && enc.ended_at - enc.timestamp < ABANDONED_MS;
+  }
+
+  // What Sessions, Matches and Stats work from. Modes excluded in Settings are
+  // left out entirely, and so are abandoned lobbies.
+  function visible(encounters, excluded, participantsByEnc) {
     return encounters.filter(function (enc) {
-      return enc && enc.timestamp && DejaVuGameModes.isCounted(enc, excluded || []);
+      return enc && enc.timestamp && DejaVuGameModes.isCounted(enc, excluded || []) && !isAbandoned(enc, participantsByEnc);
     });
   }
 
@@ -306,6 +317,7 @@ var DejaVuInsights = (function () {
     modeGroup: modeGroup,
     inGroup: inGroup,
     visible: visible,
+    isAbandoned: isAbandoned,
     buildSessions: buildSessions,
     indexParticipants: indexParticipants,
     tally: tally,

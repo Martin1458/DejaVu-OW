@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>DejaVu - OW</title>
@@ -31,13 +31,18 @@
       font-family: "Segoe UI", Arial, sans-serif;
       font-size: 13px;
     }
+    /* On a big screen the content stops growing and sits in the middle, with the
+       sidebar still next to it: stretched rows lose the eye halfway across. */
     #layout {
       display: flex;
+      justify-content: center;
       height: 100%;
       box-sizing: border-box;
     }
     #main {
       flex: 1;
+      max-width: 1120px;
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       padding: 16px;
@@ -71,12 +76,12 @@
     .icon-btn:hover {
       background: var(--icon-hover);
     }
+    .players-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
     #search {
-      width: 100%;
-      max-width: 320px;
+      flex: 1 1 180px;
+      min-width: 0;
       box-sizing: border-box;
-      padding: 6px 8px;
-      margin-bottom: 12px;
+      padding: 6px 10px;
       background: var(--input);
       border: 1px solid var(--border);
       border-radius: 4px;
@@ -86,8 +91,6 @@
     #table-wrap {
       flex: 1;
       overflow: auto;
-      border: 1px solid var(--border-soft);
-      border-radius: 6px;
     }
     table {
       width: 100%;
@@ -103,47 +106,42 @@
     }
     thead th {
       text-align: left;
-      padding: 8px 6px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-      opacity: 0.7;
-      cursor: pointer;
-      user-select: none;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
       white-space: nowrap;
-    }
-    thead th:hover, thead th:focus-within {
-      opacity: 1;
+      user-select: none;
     }
     /* Sort headers and player names are buttons so the keyboard reaches them;
-       these strip the button look. The th and tr click handlers do the work. */
+       these strip the button look. A row's click handler opens the player. */
     .th-btn, .cell-btn {
       display: inline; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
-      background: none; color: inherit; font: inherit; letter-spacing: inherit;
-      text-transform: inherit; text-align: left; cursor: pointer;
+      background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
+    .th-btn { opacity: 0.75; }
     .th-btn:hover, .cell-btn:hover { background: none; }
-    thead th:not([data-key]) { cursor: default; }
+    .th-btn:hover, .th-btn.sorted { opacity: 1; }
+    .th-btn.sorted::after { content: attr(data-arrow); margin-left: 4px; }
     .cell-btn:hover, .cell-btn:focus-visible { text-decoration: underline; }
-    thead th.sorted::after {
-      content: attr(data-arrow);
-      margin-left: 3px;
-    }
     tbody td {
-      padding: 7px 6px;
+      padding: 7px 8px;
       border-top: 1px solid var(--row-line);
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
-    /* Tight gaps so all twelve columns fit a 1300px window; the outer edges
-       keep their inset. */
-    thead th:first-child, tbody td:first-child { padding-left: 10px; }
-    thead th:last-child, tbody td:last-child { padding-right: 10px; }
     tbody tr:hover {
       background: var(--row-hover);
     }
+    .who { display: flex; align-items: center; gap: 10px; }
+    .who .cell-btn { display: block; font-size: 13px; font-weight: 600; }
+    .face { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; flex: none; }
+    .games { font-size: 15px; font-weight: 700; }
+    .wl { opacity: 0.75; margin-left: 6px; }
+    .none { opacity: 0.55; }
+    #players-more { width: auto; margin: 10px auto; padding: 6px 18px; }
     .tag {
-      opacity: 0.55;
-      font-size: 11px;
+      opacity: 0.65;
+      font-size: 12px;
     }
     #restore-offer {
       display: flex;
@@ -160,11 +158,13 @@
     #restore-text {
       flex: 1 1 260px;
     }
+    #restore-offer button { width: auto; margin: 0; }
     #status {
       padding: 24px;
-      opacity: 0.5;
       text-align: center;
     }
+    /* A line of explanation and, where there is one, the button that fixes it. */
+    .empty-text { opacity: 0.75; margin-bottom: 10px; }
     #sidebar {
       width: 240px;
       flex-shrink: 0;
@@ -175,11 +175,9 @@
       overflow-y: auto;
     }
     #sidebar h2 {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      opacity: 0.6;
-      margin: 0 0 8px 0;
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0 0 6px 0;
     }
     .settings-group {
       margin-bottom: 22px;
@@ -195,8 +193,8 @@
       opacity: 0.4;
     }
     .hint {
-      font-size: 11px;
-      opacity: 0.55;
+      font-size: 12px;
+      opacity: 0.7;
       line-height: 1.5;
       margin-top: 6px;
     }
@@ -228,42 +226,23 @@
     button.danger:hover {
       background: #4a2733;
     }
-    #export-status, #import-status, #clear-status {
-      font-size: 11px;
-      opacity: 0.65;
-      min-height: 14px;
-      margin-top: -4px;
-      margin-bottom: 10px;
-    }
     tbody tr {
       cursor: pointer;
     }
-    .leaderboard-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      font-size: 12px;
+    .all-time { font-size: 12px; font-weight: 400; opacity: 0.7; }
+    .people { list-style: none; margin: 0 -6px; padding: 0; }
+    .person {
+      display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 9px; align-items: center;
+      width: 100%; margin: 0; padding: 5px 6px; border: 0; background: none; text-align: left;
     }
-    .leaderboard-list li {
-      display: flex;
-      justify-content: space-between;
-      padding: 3px 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .leaderboard-list .lb-count {
-      opacity: 0.6;
-      margin-left: 8px;
-    }
-    .leaderboard-empty {
-      font-size: 11px;
-      opacity: 0.5;
-    }
+    .person:hover { background: var(--row-hover); }
+    .person-name { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .person-sub, .person-count { font-size: 12px; opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .people-empty { padding: 2px 6px; font-size: 12px; opacity: 0.7; }
     .hidden {
       display: none !important;
     }
-    #modal-backdrop, #settings-backdrop {
+    #modal-backdrop, #settings-backdrop, #themes-backdrop, #clear-backdrop, #forget-backdrop {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.55);
@@ -272,16 +251,35 @@
       justify-content: center;
       z-index: 10;
     }
-    #settings-modal {
-      width: 420px;
-      max-height: 80vh;
+    .panel {
+      max-height: 90vh;
+      max-width: 94vw;
       overflow-y: auto;
       background: var(--surface);
       border: 1px solid var(--border-soft);
       border-radius: 8px;
-      padding: 16px;
+      padding: 18px;
       box-sizing: border-box;
     }
+    #settings-modal { width: 640px; height: 500px; display: flex; flex-direction: column; overflow: hidden; }
+    #clear-modal, #forget-modal { width: 420px; }
+    #clear-modal p, #forget-modal p { margin: 0 0 12px; line-height: 1.5; }
+    .set-body { display: flex; gap: 20px; flex: 1; min-height: 0; }
+    .set-nav { display: flex; flex-direction: column; gap: 2px; width: 120px; flex: none; }
+    .set-nav button { margin: 0; padding: 8px 10px; background: none; border: 0; text-align: left; font-size: 13px; opacity: 0.75; }
+    .set-nav button:hover { background: var(--row-hover); opacity: 1; }
+    .set-nav button[aria-selected=true] { background: var(--btn-hover); opacity: 1; font-weight: 600; }
+    .set-panes { flex: 1; min-width: 0; overflow-y: auto; padding-right: 6px; }
+    .level { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+    .level:hover { background: var(--row-hover); }
+    .level.selected { border-color: rgb(var(--accent-rgb)); box-shadow: 0 0 0 1px rgb(var(--accent-rgb)); }
+    .level input { margin: 2px 0 0; }
+    .level b { font-size: 13px; font-weight: 600; }
+    .level em { font-style: normal; font-size: 12px; opacity: 0.75; }
+    .level span { grid-column: 2 / -1; font-size: 12px; opacity: 0.8; line-height: 1.45; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row button { margin-bottom: 0; }
+    .status-line { font-size: 12px; opacity: 0.8; min-height: 18px; margin: 6px 0 0; }
     .settings-modal-header {
       display: flex;
       justify-content: space-between;
@@ -292,45 +290,33 @@
       font-size: 15px;
       font-weight: 600;
     }
-    .preset-row {
-      display: flex;
-      gap: 8px;
+    #modal { width: 560px; }
+    .pc-top { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+    .pc-top .face { width: 56px; height: 56px; border-radius: 8px; }
+    .pc-id { flex: 1; min-width: 0; }
+    #modal-name { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    #modal-tag { user-select: text; }
+    .pc-top #modal-close { align-self: flex-start; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip, .chip-btn {
+      display: inline-flex; align-items: center; width: auto; margin: 0; padding: 0 8px; height: 26px;
+      border: 1px solid transparent; border-radius: 4px; font-size: 12px; box-sizing: border-box;
     }
-    .preset-row .preset-btn {
-      flex: 1;
-      margin-bottom: 0;
-    }
-    #modal {
-      width: 460px;
-      max-height: 80vh;
-      overflow-y: auto;
-      background: var(--surface);
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    #modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      margin-bottom: 12px;
-    }
-    #modal-name {
-      font-size: 15px;
-      font-weight: 600;
-    }
-    #modal-tag {
-      margin-top: 2px;
-    }
+    .chip { background: rgba(var(--accent-rgb), 0.16); color: var(--accent-text); padding-right: 2px; }
+    .chip button { width: 22px; height: 22px; margin: 0 0 0 2px; padding: 0; border: 0; background: none; color: inherit; font-size: 14px; opacity: 0.7; }
+    .chip button:hover { background: none; opacity: 1; }
+    .chip-btn { background: none; border: 1px dashed var(--border); }
+    #tag-input { width: 130px; height: 26px; box-sizing: border-box; padding: 0 8px; background: var(--input); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 12px; }
     #modal-close, .modal-close-btn {
-      width: auto;
-      margin: 0;
-      padding: 2px 8px;
+      width: 30px;
+      height: 30px;
+      margin: -4px -6px 0 0;
+      padding: 0;
       background: transparent;
       border: none;
-      font-size: 16px;
-      opacity: 0.6;
+      font-size: 20px;
+      line-height: 1;
+      opacity: 0.7;
     }
     #modal-close:hover, .modal-close-btn:hover,
     #modal-close:focus-visible, .modal-close-btn:focus-visible {
@@ -339,24 +325,24 @@
     }
     /* The panels take focus when they open (so Tab starts inside them); the
        panel itself is not a control, so it draws no ring. */
-    #modal:focus, #settings-modal:focus, #themes-modal:focus { outline: none; }
+    .panel:focus { outline: none; }
     .modal-section {
-      margin-bottom: 14px;
+      margin-bottom: 18px;
     }
-    .modal-section h3 {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      opacity: 0.6;
+    .modal-section h3, #modal h3 {
+      font-size: 13px;
+      font-weight: 600;
       margin: 0 0 6px 0;
     }
-    #modal-record {
-      font-size: 12px;
-      line-height: 1.6;
-    }
-    #modal-record .streak-win { color: #7ee787; }
-    #modal-record .streak-loss { color: #ff8a8a; }
+    .pc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 12px 0 8px; }
+    .pc-stats > div { padding: 8px 12px; border-radius: 6px; background: var(--sidebar); }
+    .pc-stats b { display: block; font-size: 20px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+    .pc-stats span { font-size: 12px; opacity: 0.8; }
+    #modal-facts { font-size: 12px; line-height: 1.6; margin-bottom: 14px; opacity: 0.85; }
+    .streak-win { color: #7ee787; }
+    .streak-loss { color: #ff8a8a; }
     #modal-notes {
+      display: block;
       width: 100%;
       box-sizing: border-box;
       background: var(--input);
@@ -364,51 +350,32 @@
       border-radius: 4px;
       color: var(--text);
       font-family: inherit;
-      font-size: 12px;
-      padding: 6px 8px;
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 7px 10px;
       resize: vertical;
     }
-    #modal-tags {
-      width: 100%;
-      box-sizing: border-box;
-      background: var(--input);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 12px;
-      padding: 6px 8px;
-    }
-    #modal-names {
-      font-size: 12px;
-      opacity: 0.8;
-      max-height: 80px;
-      overflow-y: auto;
-    }
-    #modal-names div {
-      padding: 2px 0;
-    }
-    #modal-matches {
-      font-size: 12px;
-      max-height: 170px;
-      overflow-y: auto;
-    }
+    #modal-matches { font-size: 12px; }
+    .pc-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; }
+    #modal-status { opacity: 0.75; }
+    .link-danger { width: auto; margin: 0; padding: 4px 0; background: none; border: 0; color: #ff9d9d; }
+    .link-danger:hover { background: none; text-decoration: underline; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .match-row {
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 2px 0;
     }
-    .match-row img, .match-row .match-hero-empty {
-      width: 22px;
-      height: 22px;
-      border-radius: 3px;
+    .match-hero {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      object-fit: cover;
       flex: none;
     }
     .match-date { opacity: 0.7; width: 112px; flex: none; }
     .match-side { width: 80px; flex: none; }
-    .match-side.with { color: #7ee787; }
-    .match-side.against { color: #ff8a8a; }
     .match-kd { opacity: 0.8; }
     .match-mode { opacity: 0.7; width: 90px; flex: none; }
     .match-row.not-counted { opacity: 0.45; }
@@ -426,35 +393,10 @@
     .match-result.defeat { background: rgba(255, 157, 157, 0.22); color: #ff9d9d; }
     .match-result.draw { background: rgba(236, 217, 138, 0.22); color: #ecd98a; }
     .match-result.unknown { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
-    /* Space between Save and the irreversible Delete under it. */
-    #modal-delete { margin-top: 18px; }
-    #modal-status {
-      font-size: 11px;
-      opacity: 0.65;
-      min-height: 14px;
-    }
     #supporter-login[hidden] { display: none; }
     #header-actions { display: flex; gap: 6px; }
-    .icon-btn.text-btn { width: auto; padding: 0 12px; font-size: 12px; }
-    #themes-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 10;
-    }
-    #themes-modal {
-      width: 500px;
-      max-height: 88vh;
-      overflow-y: auto;
-      background: var(--surface);
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 16px;
-      box-sizing: border-box;
-    }
+    .icon-btn.text-btn { width: auto; padding: 0 12px; font-size: 12px; white-space: nowrap; }
+    #themes-modal { width: 500px; }
     .plus-btn {
       color: var(--accent-text);
       font-weight: 700;
@@ -473,16 +415,19 @@
     .plus-perks { margin: 0 0 8px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
     .plus-perks strong { color: var(--accent-text); }
     .plus-status { font-size: 12px; margin-bottom: 8px; }
+    /* Subscribers come here to change something, so what they already pay for
+       shrinks to a line and the settings move up. */
+    #plus-hero.owned { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; }
+    #plus-hero.owned .plus-perks, #plus-hero.owned .plus-pitch { display: none; }
+    #plus-hero.owned .plus-status { margin: 0; }
+    #plus-hero.owned .plus-secondary button { width: auto; }
     .plus-secondary { display: flex; gap: 8px; }
-    .plus-secondary button { margin-bottom: 0; font-size: 11px; padding: 5px 8px; }
+    .plus-secondary button { margin-bottom: 0; font-size: 12px; padding: 5px 8px; }
     #theme-grid {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 8px;
     }
-    /* Top-aligned, so a card without the tag lines up with its neighbours. */
-    .theme-card { display: flex; flex-direction: column; justify-content: flex-start; }
-    .theme-card .lock { align-self: flex-start; margin-top: 5px; }
     .theme-card, .badge-choice {
       margin: 0;
       padding: 8px;
@@ -510,12 +455,14 @@
       border-radius: 3px;
       background: rgba(var(--accent-rgb), 0.18);
       color: var(--accent-text);
-      font-size: 9px;
+      font-size: 12px;
       font-weight: 700;
       line-height: 15px;
-      letter-spacing: 0.3px;
     }
-    .unlocked .lock { display: none; }
+    /* On single items the small padlock says it; the DejaVu+ label sits once on
+       the group's heading. */
+    .lock-ico { width: 12px; height: 12px; flex: none; fill: var(--accent-text); }
+    .unlocked .lock-ico { display: none; }
     .badge-choices { display: flex; gap: 8px; }
     .badge-choice { flex: 1; display: flex; flex-direction: column; gap: 6px; }
     #supporter-amount {
@@ -548,7 +495,7 @@
     .tab-btn:hover { background: var(--icon-hover); opacity: 0.9; }
     .tab-btn.active { opacity: 1; background: var(--input); border-color: var(--border); box-shadow: inset 0 -2px 0 rgb(var(--accent-rgb)); }
     .tab-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-    #tab-sessions, #tab-matches { overflow-y: auto; padding-right: 4px; }
+    #tab-sessions, #tab-matches, #tab-stats { overflow-y: auto; padding-right: 4px; }
     /* Scrollbars: thin, rounded, tinted with the theme's accent. */
     ::-webkit-scrollbar { width: 10px; height: 10px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -563,7 +510,7 @@
     ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 
     /* Scrolling children may otherwise shrink to nothing in this flex column. */
-    #tab-sessions > *, #tab-matches > * { flex-shrink: 0; }
+    #tab-sessions > *, #tab-matches > *, #tab-stats > * { flex-shrink: 0; }
     .insights-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
     .insights-toolbar select, .insights-toolbar input {
       padding: 5px 8px; background: var(--input); color: var(--text);
@@ -576,32 +523,43 @@
       background: var(--input); font-size: 12px;
     }
     .seg-btn + .seg-btn { border-left: 1px solid var(--border); }
-    .seg-btn.active { background: rgba(var(--accent-rgb), 0.22); color: var(--accent-text); font-weight: 600; }
+    .seg-btn.active { background: var(--btn-hover); font-weight: 600; }
     .small-btn { width: auto; margin: 0; padding: 5px 10px; font-size: 12px; }
     .link-btn {
       display: inline; width: auto; margin: 0; padding: 0; border: none; background: none;
-      color: var(--accent-text); font-size: inherit; cursor: pointer; text-align: left;
+      color: inherit; font-size: inherit; cursor: pointer; text-align: left;
     }
     .link-btn:hover { background: none; text-decoration: underline; }
-    .panel-heading { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.6; margin: 16px 0 8px; }
-    .insights-empty { padding: 18px; opacity: 0.55; text-align: center; font-size: 12px; }
-    .insights-empty.small { padding: 4px 0; text-align: left; font-size: 11px; }
-    .hero-icon { width: 22px; height: 22px; border-radius: 3px; flex: none; object-fit: cover; }
+    .link-btn.plus { color: var(--accent-text); }
+    .link-btn.more { text-decoration: underline; text-underline-offset: 2px; opacity: 0.85; }
+    .panel-heading { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+    #tab-sessions > .panel-heading { margin: 10px 0 2px; }
+    .insights-empty { padding: 18px; text-align: center; }
+    .insights-empty button, #status button { display: inline-block; width: auto; margin: 0; }
+    .insights-empty.small { padding: 4px 0; text-align: left; font-size: 12px; opacity: 0.7; }
+    .hero-icon { width: 30px; height: 30px; border-radius: 5px; flex: none; object-fit: cover; }
+    .team-row .hero-icon, .role-heroes .hero-icon { width: 24px; height: 24px; border-radius: 4px; }
     .hero-empty { display: inline-block; background: rgba(255, 255, 255, 0.06); }
-    /* recap */
+    /* recap: one row, the score first */
     .recap-card {
-      padding: 12px 14px; margin-bottom: 12px; border-radius: 6px;
-      border: 1px solid rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.07);
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 18px; align-items: center;
+      padding: 10px 12px 6px; margin-bottom: 8px; border-radius: 6px;
+      border: 1px solid var(--border-soft); background: var(--surface);
     }
-    .recap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-    .recap-title { font-size: 15px; font-weight: 700; color: var(--accent-text); }
-    .recap-when, .recap-sub { font-size: 12px; opacity: 0.7; }
-    .recap-stats { display: flex; gap: 26px; flex-wrap: wrap; margin-bottom: 10px; }
-    .recap-value { font-size: 20px; font-weight: 700; }
-    .recap-label { font-size: 11px; opacity: 0.6; }
-    .recap-heroes { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .recap-score { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    .recap-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .recap-run { display: flex; flex-wrap: wrap; gap: 4px; }
+    .recap-sub { font-size: 12px; margin-top: 7px; opacity: 0.8; }
+    .recap-heroes { display: flex; gap: 4px; }
+    .recap-people { grid-column: 1 / -1; display: grid; gap: 0; padding-top: 6px; border-top: 1px solid var(--border-soft); }
+    .recap-side { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; font-size: 12px; }
+    .recap-side-name { opacity: 0.75; }
+    .recap-names { display: flex; flex-wrap: wrap; align-items: center; }
+    .recap-person { display: inline-flex; align-items: center; gap: 5px; width: auto; margin: 0; padding: 2px 5px 2px 3px; border: 0; background: none; }
+    .recap-person:hover { background: var(--btn-hover); }
+    .recap-face { width: 20px; height: 20px; border-radius: 3px; object-fit: cover; flex: none; }
+    .recap-heroes .hero-icon { width: 40px; height: 40px; border-radius: 6px; }
     .hero-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
-    .recap-line { font-size: 12px; margin-bottom: 8px; }
     /* role stats (DejaVu+) */
     .role-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .role-tile {
@@ -609,19 +567,17 @@
     }
     .role-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
     .role-name { font-size: 13px; font-weight: 700; }
-    .role-rate { font-size: 20px; font-weight: 700; color: var(--accent-text); }
+    .role-rate { font-size: 20px; font-weight: 700; }
     .role-tile .role-bar { display: block; max-width: none; margin-bottom: 6px; }
-    .role-sub { font-size: 11px; opacity: 0.7; margin-bottom: 6px; }
+    .role-sub { font-size: 12px; opacity: 0.7; margin-bottom: 6px; }
     .role-heroes { display: flex; gap: 8px; flex-wrap: wrap; }
     .role-grid.locked .role-tile { opacity: 0.55; }
     .role-pitch { font-size: 12px; margin-top: 8px; opacity: 0.85; }
     .group-grid { grid-template-columns: repeat(4, 1fr); }
     .group-plus { opacity: 0.5; }
-    .party-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.6; margin: 14px 0 6px; }
-    .party-list { display: flex; flex-direction: column; gap: 6px; }
-    .party-row { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
-    .party-row.open { border-color: rgba(var(--accent-rgb), 0.45); }
-    .party-head { display: flex; align-items: center; gap: 12px; padding: 7px 12px; font-size: 12px; cursor: pointer; }
+    .party-title { font-size: 13px; font-weight: 600; margin: 16px 0 4px; }
+    .party-row { border-bottom: 1px solid var(--row-line); }
+    .party-head { display: flex; align-items: center; gap: 12px; padding: 8px 6px; font-size: 12px; cursor: pointer; }
     .party-head:hover { background: var(--row-hover); }
     .party-toggle {
       display: flex; align-items: center; gap: 12px; flex: none;
@@ -629,47 +585,59 @@
       background: none; color: inherit; font-size: inherit; text-align: left;
     }
     .party-toggle:hover { background: none; }
-    .party-faces { display: flex; flex: none; width: 78px; }
-    .party-face { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid var(--sidebar); margin-left: -7px; }
+    .party-faces { display: flex; flex: none; width: 92px; }
+    .party-face { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid var(--bg); margin-left: -7px; }
     .party-face:first-child { margin-left: 0; }
-    .party-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Wraps: who is in the group is what the list is for, so no name is cut. */
+    .party-who { flex: 1; min-width: 0; line-height: 1.5; font-size: 13px; }
     .party-size {
-      flex: none; width: 52px; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
-      padding: 1px 0; border-radius: 3px; background: rgba(var(--accent-rgb), 0.14); color: var(--accent-text);
+      flex: none; width: 48px; font-size: 12px; opacity: 0.75;
     }
     .party-games { flex: none; width: 62px; text-align: right; opacity: 0.75; }
     .party-record { flex: none; width: 48px; opacity: 0.75; }
-    .party-head .winbar { flex: none; width: 90px; }
+    .party-head .winbar { flex: none; width: 70px; }
     .party-rate { flex: none; width: 34px; text-align: right; font-weight: 700; }
     .party-rate.low-sample { font-weight: 400; opacity: 0.6; }
     .party-matches { padding: 4px 10px 8px; }
     .party-more { margin-top: 6px; font-size: 12px; }
-    /* graph */
-    /* The scale column stays put; only the plot beside it scrolls. */
-    .graph-wrap { display: flex; padding: 8px 0 4px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
-    .graph-axis { flex: none; }
+    /* graph: wins up, losses down, from one middle line */
+    .graph-wrap { padding: 8px 12px 2px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--sidebar); }
+    .graph-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; font-size: 12px; }
+    .graph-head b { font-size: 13px; font-weight: 600; }
+    .graph-head span { opacity: 0.8; }
+    .graph-body { display: flex; }
+    /* The labels stay put; only the plot beside them scrolls. */
+    .graph-axis { position: relative; flex: none; width: 74px; height: calc(var(--half) * 2 + 1px); font-size: 12px; }
+    .graph-side, .graph-tick { position: absolute; transform: translateY(-50%); line-height: 1; }
+    .graph-side { left: 0; display: inline-flex; align-items: center; gap: 6px; }
+    .graph-side.up { top: calc(var(--half) / 2); }
+    .graph-side.down { top: calc(var(--half) * 1.5); }
+    .graph-side i { width: 8px; height: 8px; border-radius: 2px; }
+    .key-w, .graph-bar.w { background: #8bf29b; }
+    .key-l, .graph-bar.l { background: #ff9d9d; }
+    .graph-tick { right: 8px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+    .graph-tick.up { top: calc(var(--half) - var(--tick)); }
+    .graph-tick.down { top: calc(var(--half) + var(--tick)); }
     .graph-scroll { flex: 1; min-width: 0; overflow-x: auto; }
-    .session-svg { display: block; }
-    .session-svg .grid { stroke: var(--border-soft); stroke-width: 1; }
-    .session-svg .axis { fill: var(--text); opacity: 0.55; font-size: 10px; }
-    .session-svg .axis.rate { fill: var(--accent-text); opacity: 0.8; }
-    .session-svg .seg-w { fill: #8bf29b; opacity: 0.75; }
-    .session-svg .seg-l { fill: #ff9d9d; opacity: 0.75; }
-    .session-svg .seg-d { fill: #ecd98a; opacity: 0.75; }
-    .session-svg .seg-u { fill: rgba(255, 255, 255, 0.25); }
-    .session-svg .hit { fill: transparent; cursor: pointer; }
-    .session-svg .bar:hover .hit { fill: rgba(255, 255, 255, 0.05); }
-    .session-svg .bar.selected .hit { fill: rgba(var(--accent-rgb), 0.12); }
-    .session-svg .rate-line { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
-    /* A 2px ring of the graph's own background around the line and its
-       points, so they lift off the gridlines and each other. */
-    .session-svg .rate-halo { fill: none; stroke: var(--sidebar); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
-    .session-svg .rate-dot { fill: var(--accent-text); stroke: var(--sidebar); stroke-width: 2; pointer-events: none; }
-    .graph-legend { display: flex; gap: 14px; padding: 4px 12px 2px; font-size: 11px; opacity: 0.75; }
-    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .legend-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-    .sw-w { background: #8bf29b; } .sw-l { background: #ff9d9d; } .sw-d { background: #ecd98a; }
-    .sw-u { background: rgba(255, 255, 255, 0.25); } .sw-rate { background: var(--accent-text); height: 3px; }
+    .graph-plot {
+      position: relative; display: flex; box-sizing: border-box; padding: 0 16px 0 10px;
+      /* middle line, then one guide either side */
+      background:
+        linear-gradient(var(--border), var(--border)) 0 var(--half) / 100% 1px no-repeat,
+        linear-gradient(var(--border-soft), var(--border-soft)) 0 calc(var(--half) - var(--tick)) / 100% 1px no-repeat,
+        linear-gradient(var(--border-soft), var(--border-soft)) 0 calc(var(--half) + var(--tick)) / 100% 1px no-repeat;
+    }
+    .graph-col { position: relative; flex: 1 1 0; min-width: 16px; max-width: 56px; cursor: pointer; border-radius: 4px; }
+    .graph-col:hover { background: rgba(255, 255, 255, 0.07); }
+    .graph-col.selected { background: rgba(255, 255, 255, 0.12); }
+    .graph-half { display: flex; justify-content: center; height: var(--half); }
+    .graph-half.up { align-items: flex-end; margin-bottom: 1px; }
+    .graph-bar { width: calc(100% - 6px); max-width: 24px; }
+    .graph-bar.w { border-radius: 4px 4px 0 0; }
+    .graph-bar.l { border-radius: 0 0 4px 4px; }
+    .graph-col.even::before { content: ''; position: absolute; left: 50%; top: calc(var(--half) - 3px); width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: var(--text); opacity: 0.5; }
+    .graph-date { position: relative; height: 20px; font-size: 12px; }
+    .graph-date span { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); white-space: nowrap; opacity: 0.7; }
     /* Rows that open and close (sessions, matches) are buttons for the
        keyboard; this strips the button look so they read as rows. Their own
        :hover rules below supply the hover background. */
@@ -678,44 +646,61 @@
       color: inherit; text-align: left;
     }
     /* session list */
-    .session-row { border: 1px solid var(--border-soft); border-radius: 6px; margin-bottom: 6px; }
-    .session-row.open { border-color: var(--border); }
-    .session-head { display: flex; align-items: center; gap: 14px; padding: 8px 12px; cursor: pointer; font-size: 12px; }
+    .session-row { border-bottom: 1px solid var(--row-line); }
+    .session-head {
+      display: grid; grid-template-columns: minmax(0, 1fr) 74px 142px 50px minmax(60px, 110px) 38px; gap: 10px; align-items: center;
+      padding: 9px 6px; cursor: pointer; font-size: 12px; font-variant-numeric: tabular-nums;
+    }
     .session-head:hover { background: var(--row-hover); }
-    .session-day { font-weight: 600; width: 110px; }
-    .session-time { width: 140px; opacity: 0.75; white-space: nowrap; }
-    .session-dur { width: 80px; opacity: 0.6; }
-    .session-count { width: 80px; }
-    .session-record { width: 60px; font-weight: 600; }
+    .session-day { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-time { font-weight: 400; font-size: 12px; opacity: 0.7; margin-left: 6px; }
+    .session-dur { opacity: 0.7; white-space: nowrap; }
+    .session-record { font-weight: 600; }
+    .session-count { white-space: nowrap; }
+    .session-unknown { opacity: 0.7; }
     .winbar { flex: 1; max-width: 160px; height: 6px; border-radius: 3px; background: rgba(255, 157, 157, 0.35); overflow: hidden; }
     .winbar-fill { display: block; height: 100%; background: #8bf29b; }
-    .session-rate { width: 40px; text-align: right; }
-    .now-chip, .met-chip { padding: 0 6px; border-radius: 3px; font-size: 10px; font-weight: 700; background: rgba(var(--accent-rgb), 0.18); color: var(--accent-text); }
-    .session-body { padding: 4px 12px 12px; border-top: 1px solid var(--border-soft); }
+    .session-rate { text-align: right; }
+    .now-chip { margin-left: 6px; padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 600; background: var(--btn-hover); }
+    .met-chip { padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 700; background: rgba(var(--accent-rgb), 0.18); color: var(--accent-text); }
+    .session-body { padding: 2px 6px 12px; }
     .mates-wrap { display: flex; gap: 24px; margin: 8px 0 10px; }
     .mates { flex: 1; }
-    .mates h4, .team h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.6; margin: 0 0 4px; }
+    .mates h4, .team h4 { font-size: 12px; font-weight: 600; opacity: 0.8; margin: 0 0 4px; }
     .mate-row { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
     .mate-rec { opacity: 0.7; }
     /* match rows */
     .match-list { margin-bottom: 8px; }
     .mrow { border-bottom: 1px solid var(--row-line); }
-    .mrow-head { display: flex; align-items: center; gap: 10px; padding: 6px 4px; font-size: 12px; cursor: pointer; }
+    .mrow-head { display: flex; align-items: center; gap: 10px; padding: 4px; font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
     .mrow-head:hover { background: var(--row-hover); }
     .mrow-date { width: 110px; opacity: 0.85; }
     .mrow-mode { width: 100px; opacity: 0.75; }
     .mrow-dur { width: 60px; opacity: 0.6; }
-    .mrow-people { flex: 1; opacity: 0.6; }
+    .mrow-people { flex: 1; opacity: 0.75; }
     .mrow-kd { opacity: 0.85; }
     .teams { display: flex; gap: 24px; padding: 6px 4px 12px 36px; }
     .team { flex: 1; }
     .team-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 12px; }
-    .team-row.you .team-name { font-weight: 700; color: var(--accent-text); }
+    .team-row.you .team-name { font-weight: 700; }
     .team-kd { margin-left: auto; opacity: 0.75; }
     .matches-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; opacity: 0.85; }
-    .filter-chip { padding: 2px 4px 2px 8px; border-radius: 4px; background: rgba(var(--accent-rgb), 0.15); color: var(--accent-text); }
+    .filter-chip { padding: 2px 4px 2px 8px; border-radius: 4px; background: var(--btn-hover); }
     .chip-x { display: inline; width: auto; margin: 0; padding: 0 4px; border: none; background: none; color: inherit; }
     #matches-more { width: auto; margin: 10px auto; padding: 6px 18px; }
+    /* Small windows (the minimum is 640px, and the sidebar stays): keep the
+       day, the record and the win rate. */
+    @media (max-width: 820px) {
+      .session-head { grid-template-columns: minmax(0, 1fr) 70px 50px 38px; gap: 8px; }
+      .session-dur, .session-head .winbar, .session-time, .session-unknown { display: none; }
+      .recap-heroes, .party-head .winbar, .party-faces { display: none; }
+      .role-grid, .group-grid { grid-template-columns: repeat(2, 1fr); }
+      .mrow-dur, .mrow-people { display: none; }
+      .mrow-kd { margin-left: auto; }
+      .tab-btn { padding: 6px 7px; }
+      .icon-btn.text-btn { padding: 0 8px; }
+      #sidebar { width: 216px; padding: 16px 12px; }
+    }
   </style>
 </head>
 <body>
@@ -726,6 +711,7 @@
           <button class="tab-btn active" data-tab="sessions" role="tab" id="tab-btn-sessions" aria-controls="tab-sessions" aria-selected="true">Sessions</button>
           <button class="tab-btn" data-tab="matches" role="tab" id="tab-btn-matches" aria-controls="tab-matches" aria-selected="false">Matches</button>
           <button class="tab-btn" data-tab="players" role="tab" id="tab-btn-players" aria-controls="tab-players" aria-selected="false">Players</button>
+          <button class="tab-btn" data-tab="stats" role="tab" id="tab-btn-stats" aria-controls="tab-stats" aria-selected="false">Stats<span class="plus-mark" id="stats-plus-mark" title="Part of DejaVu+"> +</span></button>
         </div>
         <div id="header-actions">
           <button id="themes-btn" class="icon-btn text-btn plus-btn" title="DejaVu+ themes and badge"><span id="plus-btn-label">DejaVu+</span></button>
@@ -744,9 +730,6 @@
         </div>
         <div id="session-recap"></div>
         <div id="session-graph" class="graph-wrap"></div>
-        <div id="session-graph-legend" class="graph-legend"></div>
-        <div id="role-stats"></div>
-        <div id="group-stats"></div>
         <h2 class="panel-heading">Sessions</h2>
         <div id="session-list"></div>
       </div>
@@ -774,181 +757,185 @@
       </div>
 
       <div id="tab-players" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-players">
-      <input id="search" type="text" placeholder="Search name, battle tag, notes or tags" aria-label="Search players">
-      <div id="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-key="display_name"><button type="button" class="th-btn">Name</button></th>
-              <th data-key="battlenet_tag"><button type="button" class="th-btn">Battle Tag</button></th>
-              <th data-key="encounter_count" title="Matches played with or against them"><button type="button" class="th-btn">DejaVu</button></th>
-              <th data-key="as_teammate_count"><button type="button" class="th-btn">Teammate</button></th>
-              <th data-key="as_enemy_count"><button type="button" class="th-btn">Enemy</button></th>
-              <th title="Wins and losses across every match together">W/L total</th>
-              <th title="Wins and losses with them on your team">W/L with</th>
-              <th title="Wins and losses with them on the enemy team">W/L against</th>
-              <th data-key="kills_on_them" title="Times you killed them"><button type="button" class="th-btn">Kills</button></th>
-              <th data-key="deaths_to_them" title="Times they killed you"><button type="button" class="th-btn">Deaths</button></th>
-              <th data-key="first_seen"><button type="button" class="th-btn">First Seen</button></th>
-              <th data-key="last_seen"><button type="button" class="th-btn">Last Seen</button></th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <div id="status">Loading...</div>
+        <div class="players-bar">
+          <div class="seg" id="players-filter"></div>
+          <input id="search" type="text" placeholder="Search everyone: name, note or tag" aria-label="Search players">
+        </div>
+        <div id="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><button type="button" class="th-btn" data-sort="display_name">Player</button></th>
+                <th title="Matches with or against them"><button type="button" class="th-btn" data-sort="encounter_count">Games</button></th>
+                <th title="Matches on your team, and your wins and losses in them"><button type="button" class="th-btn" data-sort="as_teammate_count">With you</button></th>
+                <th title="Matches on the enemy team, and your wins and losses in them"><button type="button" class="th-btn" data-sort="as_enemy_count">Against you</button></th>
+                <th title="Times you killed them / times they killed you"><button type="button" class="th-btn" data-sort="kills_on_them">Kills</button> / <button type="button" class="th-btn" data-sort="deaths_to_them">deaths</button></th>
+                <th><button type="button" class="th-btn" data-sort="last_seen">Last seen</button></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <button id="players-more" class="hidden">Show more</button>
+          <div id="status">Loading...</div>
+        </div>
       </div>
+
+      <div id="tab-stats" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-stats">
+        <div class="insights-toolbar">
+          <div class="seg" id="stats-group"></div>
+          <div class="seg" id="stats-range"></div>
+        </div>
+        <div id="stats-empty"></div>
+        <div id="role-stats"></div>
+        <div id="group-stats"></div>
       </div>
     </div>
     <div id="sidebar">
       <div class="settings-group">
-        <h2>Most played with</h2>
-        <ul class="leaderboard-list" id="lb-teammate"></ul>
+        <h2>Your regulars <span class="all-time">all time</span></h2>
+        <ul class="people" id="lb-regulars"></ul>
       </div>
       <div class="settings-group">
-        <h2>Most played against</h2>
-        <ul class="leaderboard-list" id="lb-enemy"></ul>
-      </div>
-      <div class="settings-group">
-        <h2>You've killed most</h2>
-        <ul class="leaderboard-list" id="lb-kills"></ul>
-      </div>
-      <div class="settings-group">
-        <h2>Killed you most</h2>
-        <ul class="leaderboard-list" id="lb-deaths"></ul>
-      </div>
-      <div class="settings-group">
-        <h2>Data</h2>
-        <button id="export-btn">Export as JSON</button>
-        <div id="export-status"></div>
-        <button id="import-btn">Import from JSON</button>
-        <input type="file" id="import-file" accept="application/json,.json" style="display:none">
-        <div id="import-status"></div>
-        <button id="clear-btn" class="danger">Clear all history</button>
-        <div id="clear-status"></div>
-      </div>
+        <h2>Your rivals <span class="all-time">all time</span></h2>
+        <ul class="people" id="lb-rivals"></ul>
       </div>
     </div>
   </div>
   <div id="modal-backdrop" class="hidden">
-    <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" tabindex="-1">
-      <div id="modal-header">
-        <div>
-          <div id="modal-name"></div>
+    <div id="modal" class="panel" role="dialog" aria-modal="true" aria-labelledby="modal-name" tabindex="-1">
+      <div class="pc-top">
+        <span id="modal-face"></span>
+        <div class="pc-id">
+          <h2 id="modal-name"></h2>
           <div id="modal-tag" class="tag"></div>
         </div>
         <button id="modal-close" aria-label="Close">&times;</button>
       </div>
-      <div class="modal-section">
-        <h3>Your history together</h3>
-        <div id="modal-record"></div>
-      </div>
-      <div class="modal-section">
-        <h3>Recent matches together</h3>
-        <div id="modal-matches"></div>
-      </div>
-      <div class="modal-section">
-        <h3><label for="modal-notes">Notes</label></h3>
-        <textarea id="modal-notes" rows="3" placeholder="e.g. friendly, smurf?"></textarea>
-      </div>
-      <div class="modal-section">
-        <h3><label for="modal-tags">Tags</label></h3>
-        <input id="modal-tags" type="text" placeholder="Friend, Good healer">
-      </div>
-      <div class="modal-section">
-        <h3>Other names</h3>
-        <div id="modal-names"></div>
-      </div>
-      <div class="modal-section">
-        <button id="modal-save" class="primary">Save</button>
-        <button id="modal-delete" class="danger">Delete this player</button>
-        <div id="modal-status"></div>
+      <div id="modal-tags" class="chips"></div>
+      <div id="tag-suggestions" class="chips hidden" aria-label="Tags you've used before"></div>
+      <label for="modal-notes" class="sr-only">Your note</label>
+      <textarea id="modal-notes" rows="2" placeholder="Write a note. You'll see it in the overlay next time you meet."></textarea>
+      <div id="modal-record" class="pc-stats"></div>
+      <div id="modal-facts"></div>
+      <h3>Last matches</h3>
+      <div id="modal-matches"></div>
+      <div class="pc-foot">
+        <span id="modal-status" role="status" aria-live="polite"></span>
+        <button id="modal-delete" class="link-danger">Forget this player</button>
       </div>
     </div>
   </div>
   <div id="settings-backdrop" class="hidden">
-    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+    <div id="settings-modal" class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
       <div class="settings-modal-header">
         <div class="settings-modal-title" id="settings-title">Settings</div>
         <button id="settings-close" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
-
-      <div class="modal-section">
-        <h3>Quick presets</h3>
-        <div class="preset-row">
-          <button class="preset-btn" data-preset="basic">Simple</button>
-          <button class="preset-btn" data-preset="standard">Standard</button>
-          <button class="preset-btn" data-preset="full">Full</button>
-        </div>
-        <div class="hint">Sets what is saved and what the overlay shows in one click. You can still change anything below afterwards.</div>
+      <div class="set-body">
+      <div class="set-nav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+        <button role="tab" data-section="saving" aria-controls="set-saving" aria-selected="true">Saving</button>
+        <button role="tab" data-section="overlay" aria-controls="set-overlay" aria-selected="false">Overlay</button>
+        <button role="tab" data-section="modes" aria-controls="set-modes" aria-selected="false">Game modes</button>
+        <button role="tab" data-section="data" aria-controls="set-data" aria-selected="false">Data</button>
+        <button role="tab" data-section="hotkeys" aria-controls="set-hotkeys" aria-selected="false">Hotkeys</button>
       </div>
-
-      <div class="modal-section">
-        <h3>What's saved</h3>
-        <div class="tier-row"><label><input type="radio" name="tier" value="basic"> Basic: who you played with or against, and when</label></div>
-        <div class="tier-row"><label><input type="radio" name="tier" value="standard"> Standard: also match results and who was in each match</label></div>
-        <div class="tier-row"><label><input type="radio" name="tier" value="full"> Full: also your kills and deaths against each player</label></div>
-        <div class="hint" id="tier-hint"></div>
-      </div>
-
-      <div class="modal-section">
-        <h3>What the overlay shows</h3>
-        <div class="hint" style="margin-top: 0; margin-bottom: 6px;">Greyed-out options need a higher setting above. Your choice is saved either way.</div>
-        <div class="tier-row" data-toggle-row="showRecency">
-          <label><input type="checkbox" data-toggle="showRecency"> When you last played together</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showNotes">
-          <label><input type="checkbox" data-toggle="showNotes"> Your notes and tags on them</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showRecord" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showRecord"> Win/loss record, as teammates and as opponents</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showLastHero" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showLastHero"> Hero they played last time</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showMostPlayedHero" data-requires="standard">
-          <label><input type="checkbox" data-toggle="showMostPlayedHero"> Hero they play most often</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showLifetimeKD" data-requires="full">
-          <label><input type="checkbox" data-toggle="showLifetimeKD"> Kills and deaths against them, all time</label>
-        </div>
-        <div class="tier-row" data-toggle-row="showMatchKD" data-requires="full">
-          <label><input type="checkbox" data-toggle="showMatchKD"> Kills and deaths against them, this match</label>
+      <div class="set-panes">
+      <div id="set-saving" data-pane="saving" role="tabpanel">
+        <div class="modal-section">
+          <h3>What DejaVu saves about each match</h3>
+          <label class="level"><input type="radio" name="tier" value="basic"><b>Basic</b><em data-level-size="basic"></em><span>Only who you played with or against, how often, and when.</span></label>
+          <label class="level"><input type="radio" name="tier" value="full"><b>Full</b><em data-level-size="full"></em><span>Everything: match results, who was in each match, the heroes they played, and your kills and deaths against them. Sessions, Matches and Stats need this.</span></label>
+          <div class="hint">A change applies from your next match. Everything stays on this PC. Each of the three automatic backups takes about the same space again.</div>
         </div>
       </div>
 
-      <div class="modal-section">
-        <h3>Game modes counted in stats</h3>
-        <div class="hint" style="margin-top: 0; margin-bottom: 6px;">Unticked modes are still saved, they just don't count toward games together, W/L, K/D, heroes or "last time". Tick them again to bring them back. Matches from before this setting existed always count.</div>
-        <div id="mode-filter"></div>
-      </div>
-
-      <div class="modal-section">
-        <h3>Overlay position</h3>
-        <div class="tier-row">
-          <label><input type="checkbox" id="overlay-movable"> Let me drag the overlay in game</label>
+      <div id="set-overlay" data-pane="overlay" role="tabpanel" class="hidden">
+        <div class="modal-section">
+          <h3>Layout</h3>
+          <div id="layout-picker"></div>
         </div>
-        <div class="hint" style="margin-top: 0; margin-bottom: 6px;">While this is on, the overlay takes the mouse so you can drag it — the table and the badge each remember where you put them. While it is off, clicks pass straight through to the game.</div>
-        <button id="reset-overlay-position">Reset overlay position</button>
-        <div id="reset-position-status" class="hint"></div>
+        <div class="modal-section">
+          <h3>What it shows</h3>
+          <div class="hint" style="margin-top: 0; margin-bottom: 6px;">Greyed-out options need the Full level under Saving. Your choice is saved either way.</div>
+          <div class="tier-row" data-toggle-row="showRecency">
+            <label><input type="checkbox" data-toggle="showRecency"> When you last played together</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showNotes">
+            <label><input type="checkbox" data-toggle="showNotes"> Your notes and tags on them</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showRecord" data-requires="full">
+            <label><input type="checkbox" data-toggle="showRecord"> Win/loss record, as teammates and as opponents</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showLastHero" data-requires="full">
+            <label><input type="checkbox" data-toggle="showLastHero"> Hero they played last time</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showMostPlayedHero" data-requires="full">
+            <label><input type="checkbox" data-toggle="showMostPlayedHero"> Hero they play most often</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showLifetimeKD" data-requires="full">
+            <label><input type="checkbox" data-toggle="showLifetimeKD"> Kills and deaths against them, all time</label>
+          </div>
+          <div class="tier-row" data-toggle-row="showMatchKD" data-requires="full">
+            <label><input type="checkbox" data-toggle="showMatchKD"> Kills and deaths against them, this match</label>
+          </div>
+        </div>
+        <div class="modal-section">
+          <h3>Position</h3>
+          <div class="tier-row">
+            <label><input type="checkbox" id="overlay-movable"> Let me drag the overlay in game</label>
+          </div>
+          <div class="hint" style="margin-top: 0; margin-bottom: 8px;">While this is on, the overlay takes the mouse so you can drag it. The overlay and its badge each remember where you put them. While it is off, clicks pass straight through to the game.</div>
+          <button id="reset-overlay-position">Reset overlay position</button>
+          <div id="reset-position-status" class="hint"></div>
+        </div>
       </div>
 
-      <div class="modal-section">
-        <h3>Backups</h3>
-        <div class="hint" style="margin-top: 0; margin-bottom: 6px;">A full backup is saved to Documents\DejaVu-OW\backups after every match, keeping the last three. Uninstalling Overwolf apps deletes their saved history, but not these files.</div>
-        <button id="backup-now">Back up now</button>
-        <button id="backup-open">Open backup folder</button>
-        <div id="backup-status" class="hint"></div>
+      <div id="set-modes" data-pane="modes" role="tabpanel" class="hidden">
+        <div class="modal-section">
+          <h3>Game modes counted in your stats</h3>
+          <div class="hint" style="margin-top: 0; margin-bottom: 8px;">Unticked modes are still saved, they just don't count toward games together, W/L, K/D, heroes or "last time". Tick them again to bring them back. Matches from before this setting existed always count.</div>
+          <div id="mode-filter"></div>
+        </div>
       </div>
 
-      <div class="modal-section">
-        <h3>Hotkeys</h3>
-        <div class="hint" id="hotkey-list"></div>
-        <div class="hint">Change these in Overwolf's own settings, under Hotkeys.</div>
+      <div id="set-data" data-pane="data" role="tabpanel" class="hidden">
+        <div class="modal-section">
+          <h3>Backups</h3>
+          <div class="hint" style="margin-top: 0; margin-bottom: 8px;">A full backup is saved to Documents\DejaVu-OW\backups after every match, keeping the last three. Uninstalling Overwolf apps deletes their saved history, but not these files.</div>
+          <div class="btn-row">
+            <button id="backup-now">Back up now</button>
+            <button id="backup-open">Open backup folder</button>
+          </div>
+          <div id="backup-status" class="status-line"></div>
+        </div>
+        <div class="modal-section">
+          <h3>Move your history</h3>
+          <div class="btn-row">
+            <button id="export-btn">Export to a file</button>
+            <button id="import-btn">Import from a file</button>
+          </div>
+          <input type="file" id="import-file" accept="application/json,.json" style="display:none">
+          <div id="data-status" class="status-line" role="status" aria-live="polite"></div>
+        </div>
+        <div class="modal-section">
+          <h3>Start over</h3>
+          <button id="clear-btn" class="danger">Clear all history...</button>
+        </div>
+      </div>
+
+      <div id="set-hotkeys" data-pane="hotkeys" role="tabpanel" class="hidden">
+        <div class="modal-section">
+          <h3>Hotkeys</h3>
+          <div id="hotkey-list" style="line-height: 1.9;"></div>
+          <div class="hint">Change these in Overwolf's own settings, under Hotkeys.</div>
+        </div>
+      </div>
+      </div>
       </div>
     </div>
   </div>
   <div id="themes-backdrop" class="hidden">
-    <div id="themes-modal" role="dialog" aria-modal="true" aria-labelledby="themes-title" tabindex="-1">
+    <div id="themes-modal" class="panel" role="dialog" aria-modal="true" aria-labelledby="themes-title" tabindex="-1">
       <div class="settings-modal-header">
         <div class="settings-modal-title plus-title" id="themes-title">DejaVu<span>+</span></div>
         <button id="themes-close" class="modal-close-btn" aria-label="Close">&times;</button>
@@ -956,20 +943,20 @@
 
       <div id="plus-hero">
         <ul class="plus-perks">
-          <li><strong>Role stats</strong>: your win rate, K/D and heroes as Tank, Damage and Support, in the Sessions tab</li>
+          <li><strong>Role stats</strong>: your win rate, K/D and heroes as Tank, Damage and Support, in the Stats tab</li>
           <li><strong>Group stats</strong>: how you do solo, as a duo, trio or stack, and with each of your friend groups</li>
           <li><strong>Smart overlay</strong>: in game, the overlay opens once the lobby has loaded, or only when someone you've played with or against before is in it</li>
           <li><strong>9 extra colour themes</strong> for this window and the in-game overlay, including high-contrast Neon, Synthwave, Volt and Contrast</li>
           <li><strong>Pa&#353;&#237;k badge</strong> for the collapsed overlay</li>
           <li><strong>DejaVu+ title</strong> on your in-game overlay</li>
         </ul>
-        <div class="hint" style="margin-top: 0; margin-bottom: 10px;">Tracking, history, notes and the overlay itself stay free for everyone.</div>
+        <div class="hint plus-pitch" style="margin-top: 0; margin-bottom: 10px;">Tracking, history, notes and the overlay itself stay free for everyone.</div>
         <div id="supporter-status" class="plus-status" role="status" aria-live="polite"></div>
         <button id="supporter-login" hidden>Sign in to Overwolf</button>
         <div id="plus-buy">
           <select id="supporter-amount" aria-label="Plan">
-            <option value="7784400">Monthly — EUR 0.99 / month + tax</option>
-            <option value="7784396">Yearly — EUR 49.99 / year + tax</option>
+            <option value="7784400">Monthly, EUR 0.99 / month + tax</option>
+            <option value="7784396">Yearly, EUR 49.99 / year + tax</option>
           </select>
           <button id="supporter-buy" class="primary" disabled>Get DejaVu+</button>
           <div class="hint" style="margin-top: -2px; margin-bottom: 8px;">Renews automatically until you cancel. Final price and any tax are shown at checkout.</div>
@@ -989,19 +976,50 @@
       </div>
 
       <div class="modal-section">
-        <h3>Colour theme</h3>
+        <h3>Colour theme <span class="lock" id="theme-lock">DejaVu+</span></h3>
+        <div class="hint" id="theme-lock-hint" style="margin-top: 0; margin-bottom: 8px;">Click any theme to preview it in this window. Keeping one with a padlock needs DejaVu+.</div>
         <div id="theme-grid"></div>
         <div id="theme-status" class="hint" role="status" aria-live="polite"></div>
       </div>
 
       <div class="modal-section">
-        <h3>Overlay badge</h3>
+        <h3>Overlay badge <span class="lock" id="badge-lock">DejaVu+</span></h3>
         <div class="badge-choices">
           <button class="badge-choice" data-badge="default"><span class="supporter-badge"><img src="../../icons/IconMouseOver.png" alt=""><span data-badge-hotkey>Alt+J</span></span><span class="choice-name">DejaVu</span></button>
-          <button class="badge-choice" data-badge="pasik"><span class="supporter-badge"><img src="../../icons/pasik-icon.png" alt=""><span data-badge-hotkey>Alt+J</span></span><span class="choice-name">Pa&#353;&#237;k <span class="lock" aria-label="DejaVu+">DejaVu+</span></span></button>
+          <button class="badge-choice" data-badge="pasik"><span class="supporter-badge"><img src="../../icons/pasik-icon.png" alt=""><span data-badge-hotkey>Alt+J</span></span><span class="choice-name">Pa&#353;&#237;k <svg class="lock-ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5V3.8a3 3 0 0 1 6 0V5h.6c.5 0 .9.4.9.9v4.2c0 .5-.4.9-.9.9H2.4a.9.9 0 0 1-.9-.9V5.9c0-.5.4-.9.9-.9H3Zm1.4 0h3.2V3.8a1.6 1.6 0 0 0-3.2 0V5Z"/></svg></span></button>
         </div>
         <div class="hint">The small badge shown in game while the overlay is collapsed.</div>
       </div>
+    </div>
+  </div>
+  <div id="clear-backdrop" class="hidden">
+    <div id="clear-modal" class="panel" role="dialog" aria-modal="true" aria-labelledby="clear-title" tabindex="-1">
+      <div class="settings-modal-header">
+        <div class="settings-modal-title" id="clear-title">Clear all history?</div>
+      </div>
+      <p id="clear-text"></p>
+      <div id="clear-backups">
+        <p id="clear-backups-text"></p>
+        <div class="tier-row" style="margin-bottom: 14px;"><label><input type="checkbox" id="clear-erase"> Erase the backups too. Nothing can be restored after that.</label></div>
+      </div>
+      <div class="btn-row">
+        <button id="clear-cancel">Keep my history</button>
+        <button id="clear-confirm" class="danger">Clear history</button>
+      </div>
+      <div id="clear-status" class="status-line" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+  <div id="forget-backdrop" class="hidden">
+    <div id="forget-modal" class="panel" role="dialog" aria-modal="true" aria-labelledby="forget-title" tabindex="-1">
+      <div class="settings-modal-header">
+        <div class="settings-modal-title" id="forget-title"></div>
+      </div>
+      <p>This deletes your notes, tags and record with them. If you meet again, they count as new.</p>
+      <div class="btn-row">
+        <button id="forget-cancel">Keep them</button>
+        <button id="forget-confirm" class="danger">Forget this player</button>
+      </div>
+      <div id="forget-status" class="status-line" role="status" aria-live="polite"></div>
     </div>
   </div>
   <script src="../common/hotkeys.js"></script>
@@ -1009,6 +1027,7 @@
   <script src="../background/window-utils.js"></script>
   <script src="../background/file-logger.js"></script>
   <script src="../common/game-modes.js"></script>
+  <script src="../common/names.js"></script>
   <script src="../background/storage.js"></script>
   <script src="../common/supporter-config.js"></script>
   <script src="../common/supporter.js"></script>
@@ -1016,6 +1035,8 @@
   <script src="../background/backup.js"></script>
   <script src="../overlay/hero-icons.js"></script>
   <script src="../common/insights.js"></script>
+  <script src="../common/layout-picker.js"></script>
+  <script src="../common/tooltips.js"></script>
   <script src="insights-view.js"></script>
   <script src="history.js"></script>
   <script src="../common/resize-grips.js"></script>

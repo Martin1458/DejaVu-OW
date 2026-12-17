@@ -15,6 +15,14 @@
   // own build until Overwolf is restarted per-window.
   var ALL_COLUMNS = { lastHero: true, matchKD: true, lifetimeKD: true, record: true };
   var columns = ALL_COLUMNS;
+  // 'full' | 'compact' (DejaVuSettings.getOverlayLayout), sent with every
+  // players-update. Same rule as `columns`: an older background window sends
+  // none, and that means the full table.
+  var layout = 'full';
+  var hasPlayers = false;
+  // The columns drawn for this lobby: switched on, and with something in them
+  // for at least one row. Worked out on every render by pickColumns().
+  var shown = {};
   var feedFailed = false;
   // Starts collapsed, and the background expands it at match_start. That way
   // round the window can be shown before any state has been sent without
@@ -41,6 +49,9 @@
     applyAppearance();
     window.addEventListener('storage', applyAppearance);
     initDragging();
+    // Rows are measured against the window when they are drawn, and opening from
+    // the badge draws them while the window is still growing.
+    window.addEventListener('resize', renderClippedNote);
     overwolf.windows.onMessageReceived.addListener(handleMessage);
     applyLiveHotkeys();
   }
@@ -95,6 +106,7 @@
     if (message.id === 'supporter-refresh') DejaVuSupporter.refresh();
     if (message.id === 'players-update') {
       columns = message.content.columns || ALL_COLUMNS;
+      layout = message.content.layout === 'compact' ? 'compact' : 'full';
       render(message.content.players || []);
     }
     if (message.id === 'match-result') {
@@ -174,11 +186,15 @@
   function renderFeedState(failed) {
     feedFailed = !!failed;
     if (feedWarningEl) feedWarningEl.style.display = feedFailed ? 'block' : 'none';
-    // The footnote explains columns that aren't on screen in this state, which
-    // reads as noise directly under "no game data is coming through".
-    var footnoteEl = document.getElementById('footnote');
-    if (footnoteEl) footnoteEl.style.display = feedFailed ? 'none' : '';
+    renderFootnote();
     renderEmptyState();
+  }
+
+  // It explains the table's columns, so without a table on screen (no players
+  // yet, only new teammates, or a dead data feed) it is just noise.
+  function renderFootnote() {
+    var footnoteEl = document.getElementById('footnote');
+    if (footnoteEl) footnoteEl.style.display = (feedFailed || !rowsEl.childNodes.length) ? 'none' : '';
   }
 
   // "Waiting for players" and the feed warning are alternatives, never both.
@@ -186,8 +202,7 @@
   // can be what last changed the answer, and the two arrive in no fixed order.
   function renderEmptyState() {
     if (!emptyEl) return;
-    var hasRows = !!(rowsEl && rowsEl.childNodes.length);
-    emptyEl.style.display = (hasRows || feedFailed) ? 'none' : '';
+    emptyEl.style.display = (hasPlayers || feedFailed) ? 'none' : '';
   }
 
   // result: "victory" | "defeat" | "draw" | null (confirmed against real
@@ -268,23 +283,92 @@
     matchResultEl.textContent = result;
   }
 
+  // Someone there is something to say about: met before, or (with game modes
+  // left out of the count) someone you've written a note or tag on.
+  function isKnown(player) {
+    return player.times_played_together > 1 || !!player.note || !!(player.tags && player.tags.length);
+  }
+
+  // A column nobody in the lobby has anything for is left out, rather than
+  // drawn as a heading over blanks: that was most of the table whenever the
+  // lobby was all new people. K/D match always stays, because it fills as you
+  // play, and a column appearing in the middle of a fight would move the rest.
+  function pickColumns(rows) {
+    function any(test) { return rows.some(test); }
+    shown = {
+      lastHero: columns.lastHero && any(function (p) {
+        // The same two tests buildRow() uses to decide whether to draw an icon.
+        var most = p.most_played_hero && p.most_played_hero.name;
+        return (p.last_hero !== p.hero_name && DejaVuHeroIcons.resolve(p.last_hero)) ||
+          (most && most !== p.last_hero && DejaVuHeroIcons.resolve(most));
+      }),
+      matchKD: columns.matchKD,
+      lifetimeKD: columns.lifetimeKD && any(function (p) { return p.kills_on_them || p.deaths_to_them; }),
+      recordWith: columns.record && any(function (p) { return p.record_with; }),
+      recordAgainst: columns.record && any(function (p) { return p.record_against; })
+    };
+    var extra = shown.lastHero || shown.lifetimeKD || shown.recordWith || shown.recordAgainst;
+    document.body.classList.toggle('few-columns', layout !== 'compact' && !extra);
+  }
+
   function render(players) {
+    var cardsEl = document.getElementById('cards');
     rowsEl.innerHTML = '';
     headEl.innerHTML = '';
+    cardsEl.innerHTML = '';
+    hasPlayers = !!players.length;
+    var compact = layout === 'compact';
+    document.body.classList.toggle('compact', compact);
 
-    if (!players.length) {
-      renderEmptyState();
-      tableEl.style.display = 'none';
-      return;
+    var known = players.filter(isKnown);
+    document.getElementById('met-count').textContent = !hasPlayers ? '' :
+      known.length === 0 ? 'Nobody you’ve met before' :
+      known.length === 1 ? '1 player you’ve met' : known.length + ' players you’ve met';
+
+    // Full: new enemies keep a row, because you still want to follow your K/D
+    // against them; new teammates have nothing to show. Compact: rows for
+    // people you've met and nobody else.
+    var detailed = players.filter(function (p) { return isKnown(p) || (!compact && !p.is_teammate); });
+    var brief = players.filter(function (p) { return detailed.indexOf(p) === -1; });
+
+    pickColumns(detailed);
+    if (compact) {
+      detailed.forEach(function (player) { cardsEl.appendChild(buildCard(player)); });
+    } else if (detailed.length) {
+      headEl.appendChild(buildHeader());
+      detailed.forEach(function (player) { rowsEl.appendChild(buildRow(player)); });
     }
-
-    emptyEl.style.display = 'none';
-    tableEl.style.display = '';
-    headEl.appendChild(buildHeader());
-    players.forEach(function (player) {
-      rowsEl.appendChild(buildRow(player));
-    });
+    tableEl.style.display = !compact && detailed.length ? '' : 'none';
+    renderNewPlayers(brief);
+    renderFootnote();
+    renderEmptyState();
     renderClippedNote();
+  }
+
+  // "New on your team: [hero] name  [hero] name", and the same for the enemy
+  // team in the compact layout.
+  function renderNewPlayers(players) {
+    var box = document.getElementById('new-players');
+    box.innerHTML = '';
+    box.style.display = players.length ? 'grid' : 'none';
+    [[true, 'New on your team', 'teammate'], [false, 'New on the enemy team', 'enemy']].forEach(function (side) {
+      var list = players.filter(function (p) { return !!p.is_teammate === side[0]; });
+      if (!list.length) return;
+      var group = document.createElement('div');
+      group.className = 'new-group';
+      var label = document.createElement('span');
+      label.className = 'new-label ' + side[2];
+      label.textContent = side[1];
+      group.appendChild(label);
+      list.forEach(function (p) {
+        var item = document.createElement('span');
+        item.className = 'new-player';
+        item.appendChild(buildIcon(p.hero_name));
+        item.appendChild(document.createTextNode(p.display_name || ''));
+        group.appendChild(item);
+      });
+      box.appendChild(group);
+    });
   }
 
   // On a screen too short for the whole lobby the panel clips rows rather than
@@ -303,19 +387,22 @@
     if (!limit) { note.style.display = 'none'; return; }
 
     var hidden = 0;
-    var rows = rowsEl.children;
+    var rows = layout === 'compact' ? document.getElementById('cards').children : rowsEl.children;
     for (var i = 0; i < rows.length; i++) {
       // offsetTop is relative to the nearest positioned ancestor; both the row
       // and the wrapper share the panel's coordinate space here, so comparing
       // the row's bottom against the wrapper's own top+height is what tells us
       // whether it actually landed inside the visible area.
-      if (rows[i].offsetTop + rows[i].offsetHeight > wrap.offsetTop + limit) hidden++;
+      var cut = rows[i].offsetTop + rows[i].offsetHeight > wrap.offsetTop + limit;
+      if (cut) hidden++;
+      // All of it or none of it: half a name cut off at the edge reads as a bug.
+      rows[i].style.visibility = cut ? 'hidden' : '';
     }
 
     if (hidden > 0) {
       note.textContent = '+' + hidden + ' more player' + (hidden === 1 ? '' : 's') +
-        ' did not fit. Turn off some columns in Settings.';
-      note.style.display = '';
+        ' did not fit.' + (layout === 'compact' ? '' : ' Try the compact overlay in Settings.');
+      note.style.display = 'block';
     } else {
       note.style.display = 'none';
     }
@@ -330,14 +417,12 @@
       { className: 'icon-cell', text: '' },
       { className: 'name-cell', text: 'Player' }
     ];
-    if (columns.lastHero) cells.push({ className: 'last-hero-cell', text: 'Last / Most', title: 'Left: hero they played the last time you met. Right: hero they pick most often, with how many times' });
-    cells.push({ className: 'count-cell', text: 'DejaVu', title: 'Matches you have played with or against them, counting this one' });
-    if (columns.matchKD) cells.push({ className: 'kd-cell', text: 'K/D match', title: 'Kills and deaths between you two in this match' });
-    if (columns.lifetimeKD) cells.push({ className: 'kd-cell', text: 'K/D total', title: 'Kills and deaths between you two before this match' });
-    if (columns.record) {
-      cells.push({ className: 'result-cell', text: 'W/L with', title: 'Wins and losses in matches where they were on your team' });
-      cells.push({ className: 'result-cell', text: 'W/L against', title: 'Wins and losses in matches where they were on the enemy team' });
-    }
+    if (shown.lastHero) cells.push({ className: 'last-hero-cell', text: 'Last / Most', title: 'Left: hero they played the last time you met. Right: hero they pick most often, with how many times' });
+    cells.push({ className: 'count-cell', text: 'Games', title: 'Matches you have played with or against them, counting this one' });
+    if (shown.matchKD) cells.push({ className: 'kd-cell', text: 'K/D match', title: 'Kills and deaths between you two in this match' });
+    if (shown.lifetimeKD) cells.push({ className: 'kd-cell', text: 'K/D total', title: 'Kills and deaths between you two before this match' });
+    if (shown.recordWith) cells.push({ className: 'result-cell', text: 'W/L with', title: 'Wins and losses in matches where they were on your team' });
+    if (shown.recordAgainst) cells.push({ className: 'result-cell', text: 'W/L against', title: 'Wins and losses in matches where they were on the enemy team' });
 
     var row = document.createElement('tr');
     cells.forEach(function (spec) {
@@ -351,19 +436,133 @@
   }
 
   // Both K/D columns render the same way: your kills on them, then your deaths
-  // to them, coloured rather than labelled (green = you, red = them) so the
-  // pair fits a narrow column. Blank when nothing has happened either way —
-  // in a column layout an empty cell reads better than a "0–0" that looks like
-  // real data.
+  // to them. Blank when nothing has happened either way — in a column layout an
+  // empty cell reads better than a "0/0" that looks like real data.
   function buildKdCell(kills, deaths, whenLabel) {
     var cell = document.createElement('td');
     cell.className = 'kd-cell';
     if (!kills && !deaths) return cell;
-
-    cell.innerHTML = '<span class="kd-num kd-you">' + kills +
-      '</span>/<span class="kd-num kd-them">' + deaths + '</span>';
+    cell.textContent = kills + '/' + deaths;
     cell.title = 'You killed them ' + kills + ', they killed you ' + deaths + ', ' + whenLabel;
     return cell;
+  }
+
+  function subLine(text, className) {
+    var line = document.createElement('div');
+    line.className = 'sub-line' + (className ? ' ' + className : '');
+    if (text) line.textContent = text;
+    return line;
+  }
+
+  // Your own tags and note on them, from the History window. User text, so
+  // built as text nodes only. Null when there is neither.
+  function buildNotes(player) {
+    var tags = player.tags || [];
+    if (!tags.length && !player.note) return null;
+    var line = subLine('', 'notes-line');
+    tags.forEach(function (tag) {
+      var chip = document.createElement('span');
+      chip.className = 'tag-chip';
+      chip.textContent = tag;
+      line.appendChild(chip);
+    });
+    if (player.note) {
+      var noteEl = document.createElement('span');
+      noteEl.className = 'note-text';
+      noteEl.textContent = player.note.short;
+      noteEl.title = player.note.full;
+      line.appendChild(noteEl);
+    }
+    return line;
+  }
+
+  function ordinal(n) {
+    var tens = n % 100, ones = n % 10;
+    if (tens >= 11 && tens <= 13) return n + 'th';
+    return n + (ones === 1 ? 'st' : ones === 2 ? 'nd' : ones === 3 ? 'rd' : 'th');
+  }
+
+  // "8th game. You're 1–2 against them, 3–0 together." The side they're on
+  // today comes first, because that is the record that matters right now.
+  function gamesSentence(player) {
+    if (player.times_played_together <= 1) return 'First game that counts.';
+    var text = ordinal(player.times_played_together) + ' game.';
+    var withYou = player.record_with && (player.record_with.wins + '–' + player.record_with.losses + ' together');
+    var against = player.record_against && (player.record_against.wins + '–' + player.record_against.losses + ' against them');
+    var parts = (player.is_teammate ? [withYou, against] : [against, withYou]).filter(Boolean);
+    return parts.length ? text + ' You’re ' + parts.join(', ') + '.' : text;
+  }
+
+  // "K/D 6/12, this match 0/2." Totals include this match, so they are right at
+  // the moment you read them.
+  function killsSentence(player) {
+    var kills = (player.kills_on_them || 0) + (player.match_kills || 0);
+    var deaths = (player.deaths_to_them || 0) + (player.match_deaths || 0);
+    if (!kills && !deaths) return '';
+    var now = player.match_kills || player.match_deaths ? player.match_kills + '/' + player.match_deaths : '';
+    // All-time totals are switched off in Settings: say only what is this match's.
+    if (!columns.lifetimeKD) return now && 'K/D this match ' + now + '.';
+    return 'K/D ' + kills + '/' + deaths + (now ? ', this match ' + now : '') + '.';
+  }
+
+  // "Last met 2 days ago, against you (Comp)."
+  function lastMetSentence(player) {
+    var ago = player.recency && formatLongAgo(player.recency.lastSeen);
+    if (!ago) return '';
+    return 'Last met ' + ago + (player.last_side === true ? ', on your team' : player.last_side === false ? ', against you' : '') +
+      (player.recency.mode ? ' (' + player.recency.mode + ')' : '') + '.';
+  }
+
+  function formatLongAgo(timestamp) {
+    if (!timestamp) return '';
+    var minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
+    function count(n, unit) { return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago'; }
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + ' min ago';
+    if (minutes < 24 * 60) return count(Math.round(minutes / 60), 'hour');
+    var days = Math.round(minutes / (24 * 60));
+    if (days < 14) return count(days, 'day');
+    if (days < 60) return count(Math.round(days / 7), 'week');
+    return count(Math.round(days / 30), 'month');
+  }
+
+  // One person you've met, for the compact layout.
+  function buildCard(player) {
+    var card = document.createElement('div');
+    card.className = 'card ' + (player.is_teammate ? 'teammate' : 'enemy');
+
+    var icon = document.createElement('div');
+    icon.className = 'card-icon';
+    icon.appendChild(buildIcon(player.hero_name));
+    card.appendChild(icon);
+
+    var body = document.createElement('div');
+    var name = document.createElement('div');
+    name.className = 'name-line';
+    name.textContent = player.display_name;
+    body.appendChild(name);
+    body.appendChild(subLine(gamesSentence(player)));
+    var kills = killsSentence(player);
+    if (kills) body.appendChild(subLine(kills));
+    var met = lastMetSentence(player);
+    if (met) body.appendChild(subLine(met));
+    var notes = buildNotes(player);
+    if (notes) body.appendChild(notes);
+    card.appendChild(body);
+
+    // One other hero at most: what they played last time, or else their usual
+    // one, and only when it isn't the hero they're already on.
+    var usual = player.most_played_hero && player.most_played_hero.name;
+    var other = player.last_hero && player.last_hero !== player.hero_name ? [player.last_hero, 'last time'] :
+      usual && usual !== player.hero_name ? [usual, 'usually'] : null;
+    if (other && DejaVuHeroIcons.resolve(other[0])) {
+      var hero = document.createElement('div');
+      hero.className = 'card-hero';
+      hero.appendChild(buildIcon(other[0], other[0]));
+      hero.appendChild(document.createTextNode(other[1]));
+      card.appendChild(hero);
+    }
+    return card;
   }
 
   function buildRow(player) {
@@ -402,30 +601,11 @@
       sideLine.textContent = player.last_side ? 'Last time: on your team' : 'Last time: against you';
       nameCell.appendChild(sideLine);
     }
-    // Your own tags and note on them, from the History window. User text, so
-    // built as text nodes only.
-    var tags = player.tags || [];
-    if (tags.length || player.note) {
-      var notesLine = document.createElement('div');
-      notesLine.className = 'sub-line notes-line';
-      tags.forEach(function (tag) {
-        var chip = document.createElement('span');
-        chip.className = 'tag-chip';
-        chip.textContent = tag;
-        notesLine.appendChild(chip);
-      });
-      if (player.note) {
-        var noteEl = document.createElement('span');
-        noteEl.className = 'note-text';
-        noteEl.textContent = player.note.short;
-        noteEl.title = player.note.full;
-        notesLine.appendChild(noteEl);
-      }
-      nameCell.appendChild(notesLine);
-    }
+    var notes = buildNotes(player);
+    if (notes) nameCell.appendChild(notes);
     row.appendChild(nameCell);
 
-    if (columns.lastHero) {
+    if (shown.lastHero) {
       var lastHeroCell = document.createElement('td');
       lastHeroCell.className = 'last-hero-cell';
       // only worth showing when it differs from what they're on right now —
@@ -470,21 +650,20 @@
     }
 
     var countCell = document.createElement('td');
-    countCell.className = 'count-cell';
-    countCell.textContent = player.times_played_together + 'x';
+    var firstTime = player.times_played_together <= 1;
+    countCell.className = 'count-cell' + (firstTime ? ' is-new' : '');
+    countCell.textContent = firstTime ? 'New' : player.times_played_together;
     row.appendChild(countCell);
 
-    if (columns.matchKD) {
+    if (shown.matchKD) {
       row.appendChild(buildKdCell(player.match_kills, player.match_deaths, 'this match'));
     }
-    if (columns.lifetimeKD) {
+    if (shown.lifetimeKD) {
       row.appendChild(buildKdCell(player.kills_on_them, player.deaths_to_them, 'before this match'));
     }
 
-    if (columns.record) {
-      row.appendChild(buildRecordCell(player.record_with, 'With them on your team'));
-      row.appendChild(buildRecordCell(player.record_against, 'Against them'));
-    }
+    if (shown.recordWith) row.appendChild(buildRecordCell(player.record_with, 'With them on your team'));
+    if (shown.recordAgainst) row.appendChild(buildRecordCell(player.record_against, 'Against them'));
 
     return row;
   }

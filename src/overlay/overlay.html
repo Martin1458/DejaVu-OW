@@ -1,4 +1,4 @@
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>DejaVu - OW (overlay)</title>
@@ -50,34 +50,39 @@
     #title-row {
       display: flex;
       align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 6px;
+      gap: 10px;
+      margin-bottom: 8px;
     }
     #title {
       color: var(--title-color);
       font-weight: 700;
-      opacity: 0.9;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      font-size: 11px;
+      font-size: 13px;
+    }
+    /* "2 players you've met": the answer the overlay exists to give, so it
+       comes before any row. */
+    #met-count {
+      font-size: 13px;
+      color: rgba(244, 244, 246, 0.8);
     }
     #title-right {
       display: flex;
       align-items: baseline;
       gap: 10px;
+      margin-left: auto;
     }
     /* Compliance: the overlay stays up during the match, so how to dismiss it
        has to be on the panel itself, not only in onboarding. */
     #hide-hint {
-      font-size: 10px;
-      color: rgba(244, 244, 246, 0.6);
+      font-size: 12px;
+      color: rgba(244, 244, 246, 0.7);
+      white-space: nowrap;
     }
     #hide-hint kbd {
       padding: 0 4px;
       border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 3px;
       font-family: inherit;
-      font-size: 10px;
+      font-size: 12px;
       color: #f4f4f6;
     }
     /* Collapsed state. The panel shrinks to its content rather than staying
@@ -146,24 +151,24 @@
     body.collapsed #feed-warning,
     body.collapsed #empty,
     body.collapsed #table-wrap,
+    body.collapsed #new-players,
     body.collapsed #clipped-note,
     body.collapsed #footnote {
       display: none !important;
     }
     #match-result {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
+      text-transform: capitalize;
       display: none;
     }
     #match-result.victory { color: #8bf29b; }
     #match-result.defeat { color: #ff9d9d; }
     #match-result.draw { color: #ecd98a; }
     #empty {
-      opacity: 0.65;
-      font-size: 12px;
-      padding: 4px 2px;
+      color: rgba(244, 244, 246, 0.75);
+      font-size: 13px;
+      padding: 2px 0 4px;
     }
     /* Shown only when the background window reports the game data feed has
        stopped responding. Warmer than the rest of the panel on purpose: it is
@@ -190,9 +195,10 @@
     table {
       width: 100%;
       border-collapse: collapse;
+      color: inherit; /* this page is in quirks mode, where tables don't inherit it */
     }
     td {
-      padding: 6px 7px;
+      padding: 5px 6px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.10);
       vertical-align: middle;
     }
@@ -203,29 +209,26 @@
        header is what makes "5-7" mean anything. Kept small and quiet — it's a
        legend, not content. */
     /* Scoped by id so the body-cell rules below (.count-cell, .kd-cell set
-       their own size and colour) can't restyle the headers: "K/D match" was
-       drawing at 12px and "DejaVu" near-white next to 9px neighbours. */
+       their own size and colour) can't restyle the headers. */
     #head th {
-      padding: 0 7px 4px;
+      padding: 0 6px 5px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.20);
-      font-size: 9px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.4px;
-      text-transform: uppercase;
       text-align: left;
-      color: rgba(244, 244, 246, 0.6);
+      color: rgba(244, 244, 246, 0.7);
       white-space: nowrap;
     }
     #head th.count-cell, #head th.kd-cell, #head th.result-cell {
       text-align: center;
     }
     .icon-cell {
-      width: 30px;
+      width: 34px;
     }
     .icon-cell img, .last-hero-cell img, .icon-placeholder {
-      width: 26px;
-      height: 26px;
-      border-radius: 4px;
+      width: 34px;
+      height: 34px;
+      border-radius: 5px;
       display: block;
       object-fit: cover;
     }
@@ -235,20 +238,19 @@
        the "Last / Most" heading rather than the icons under it. */
     .last-hero-cell {
       width: 72px;
-      opacity: 0.85;
       white-space: nowrap;
     }
     .last-hero-cell img {
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      width: 20px;
-      height: 20px;
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
       display: inline-block;
       vertical-align: top;
     }
     .hero-slot-empty {
       display: inline-block;
-      width: 22px; /* the 20px icon plus its 1px border either side */
-      height: 22px;
+      width: 26px; /* the icon it stands in for */
+      height: 26px;
       vertical-align: top;
     }
     .most-played {
@@ -259,32 +261,32 @@
     }
     .most-played-count {
       margin-top: 1px;
-      font-size: 9px;
-      font-weight: 600;
+      font-size: 12px;
+      line-height: 14px;
       color: rgba(244, 244, 246, 0.7);
     }
     .icon-placeholder {
       background: rgba(255, 255, 255, 0.14);
       color: rgba(255, 255, 255, 0.6);
       text-align: center;
-      line-height: 26px;
-      font-size: 12px;
+      line-height: 34px;
+      font-size: 13px;
     }
     .name-cell {
       font-weight: 600;
     }
     .name-line {
-      font-size: 14px;
+      font-size: 15px;
       font-weight: 700;
     }
     /* Teammate green and enemy red were both pale tints of near-identical
        lightness, which at 14px on the dark panel read as the same colour at a
        glance. Pushed apart on saturation and lightness, not just hue. */
-    .teammate .name-line { color: #2ee87f; }
-    .enemy .name-line { color: #ff5a4f; }
+    .teammate .name-line, .new-label.teammate { color: #2ee87f; }
+    .enemy .name-line, .new-label.enemy { color: #ff5a4f; }
     .sub-line {
-      margin-top: 2px;
-      font-size: 11px;
+      margin-top: 1px;
+      font-size: 12px;
       font-weight: 400;
       color: rgba(244, 244, 246, 0.7);
     }
@@ -301,37 +303,39 @@
       border-radius: 3px;
       background: rgba(var(--accent-rgb), 0.18);
       color: var(--accent-text);
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 15px;
+      font-size: 12px;
+      line-height: 17px;
     }
     .note-text {
       color: var(--accent-text);
       font-style: italic;
     }
-    .kd-num {
-      font-weight: 700;
-    }
-    .kd-num.kd-you { color: #8bf29b; }
-    .kd-num.kd-them { color: #ff9d9d; }
     .count-cell {
-      width: 54px; /* fits the "DejaVu" heading, which is wider than the counts under it */
+      width: 46px;
       text-align: center;
       white-space: nowrap;
-      color: rgba(244, 244, 246, 0.9);
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
     }
-    /* Both K/D columns: kills-you-got then deaths-you-took, colour-coded
-       instead of labelled so the pair fits a narrow column. */
+    /* A first meeting, in the enemy rows that stay in the table for their K/D. */
+    .count-cell.is-new {
+      font-size: 12px;
+      font-weight: 400;
+      color: rgba(244, 244, 246, 0.7);
+    }
+    /* Both K/D columns: your kills, then your deaths. White rather than green
+       and red, which here mean your team and theirs, or wins and losses. */
     .kd-cell {
-      width: 80px; /* the "K/D match" heading is 69px wide; the numbers under it are far narrower */
+      width: 62px;
       text-align: center;
       white-space: nowrap;
-      font-size: 12px;
-      color: rgba(244, 244, 246, 0.6);
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
     }
     .result-cell {
-      width: 74px; /* the "W/L against" heading is 61px wide; the badge under it is far narrower */
+      width: 68px;
       text-align: center;
     }
     .result-badge {
@@ -339,8 +343,9 @@
       min-width: 16px;
       padding: 2px 6px;
       border-radius: 4px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
     }
     .result-badge.victory { background: rgba(139, 242, 155, 0.22); color: #8bf29b; }
     .result-badge.defeat { background: rgba(255, 157, 157, 0.22); color: #ff9d9d; }
@@ -357,23 +362,81 @@
       flex: 0 0 auto;
       display: none;
       padding-top: 5px;
-      font-size: 11px;
+      font-size: 12px;
       color: rgba(255, 214, 153, 0.9);
+    }
+    /* People you're meeting for the first time. There is nothing to say about
+       them yet, so they share a line: hero and name. In the full layout that is
+       your new teammates only, since new enemies keep a row for their K/D. */
+    #new-players {
+      flex: 0 0 auto;
+      display: none;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .new-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      font-size: 12px;
+    }
+    .new-label { font-weight: 600; }
+    .new-player {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: rgba(244, 244, 246, 0.85);
+    }
+    .new-player img, .new-player .icon-placeholder {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      line-height: 20px;
+      font-size: 12px;
+      object-fit: cover;
     }
     #footnote {
       margin-top: 8px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.14);
-      font-size: 10px;
-      opacity: 0.7;
+      font-size: 12px;
+      color: rgba(244, 244, 246, 0.65);
       line-height: 1.4;
     }
+    /* ---- compact layout: people you've met, in words ---- */
+    #cards { display: none; }
+    body.compact #cards { display: block; }
+    /* Full layout with only Player, Games and K/D match left: a lobby of new
+       people. Stretched over 800px the numbers sit too far from the names. */
+    body.few-columns #panel { width: 520px; max-width: 100%; }
+    body.compact #table, body.compact #footnote { display: none !important; }
+    .card {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 12px;
+      padding: 9px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      align-items: start;
+    }
+    .card-icon img, .card-icon .icon-placeholder {
+      width: 44px;
+      height: 44px;
+      border-radius: 6px;
+      line-height: 44px;
+      display: block;
+      object-fit: cover;
+    }
+    .card .name-line { line-height: 1.25; }
+    .card .sub-line { font-size: 13px; color: rgba(244, 244, 246, 0.88); margin-top: 2px; }
+    .card-hero { text-align: center; font-size: 12px; color: rgba(244, 244, 246, 0.75); }
+    .card-hero img { width: 28px; height: 28px; border-radius: 5px; display: block; margin: 0 auto 2px; object-fit: cover; }
   </style>
 </head>
 <body>
   <div id="panel">
     <div id="title-row">
       <div id="title">DejaVu</div>
+      <div id="met-count"></div>
       <div id="title-right">
         <div id="match-result"></div>
         <span id="hide-hint">Press <kbd id="hide-key">Alt+J</kbd> to hide</span>
@@ -403,14 +466,14 @@
         <thead id="head"></thead>
         <tbody id="rows"></tbody>
       </table>
+      <div id="cards"></div>
     </div>
     <div id="clipped-note"></div>
-    <!-- Kept short on purpose: the column headers now carry the labelling this
-         used to do. The `title` tooltips overlay.js sets on those headers do
-         work now that the window takes the mouse, but only where the game
-         leaves a cursor to hover with (menus, lobby, scoreboard) — so this
-         footnote stays the explanation the player can always read. -->
-    <div id="footnote">DejaVu counts this match, so 1 means your first time together. K/D columns are <span class="kd-num kd-you">your kills</span>/<span class="kd-num kd-them">your deaths</span>. Choose what shows here in Settings (<span id="history-key">Alt+H</span>).</div>
+    <div id="new-players"></div>
+    <!-- The one thing the column headers can't say for themselves, plus where to
+         change them. The `title` tooltips on those headers only work where the
+         game leaves a cursor to hover with (menus, lobby, scoreboard). -->
+    <div id="footnote">K/D is your kills on them / their kills on you. Choose the columns, or a compact overlay, in Settings (<span id="history-key">Alt+H</span>).</div>
   </div>
   <script src="../common/hotkeys.js"></script>
   <script src="../common/themes.js"></script>
@@ -418,6 +481,7 @@
   <script src="../common/supporter.js"></script>
   <script src="../background/settings.js"></script>
   <script src="hero-icons.js"></script>
+  <script src="../common/tooltips.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 // each player's PRIOR record so it can compute "times played together", plus
 // their most recent completed match's result for a "last time: W/L" badge.
 //
-// Standard tier (§5, Phase 5): also creates one `encounters` row per match and
+// Full tier (§5, Phase 5): also creates one `encounters` row per match and
 // one `encounter_participants` row per recognized player. The detail level is
 // read fresh at each match_start (not cached across matches), so a setting
 // change picked up mid-session takes effect at the next match boundary rather
@@ -28,18 +28,18 @@
 //     priorRecord: the player's stored record from BEFORE this match's sighting
 //       was written (null if never seen before) — read once and cached per
 //       match, so "times played together" stays stable across repeated emits.
-//       Also carries last_seen (any tier) and hero_counts (Standard+, plan §11
+//       Also carries last_seen (any tier) and hero_counts (Full tier, plan §11
 //       C3) for the overlay to compute "most-played hero" from directly.
 //     lastResult: { result, timestamp, was_teammate } from their most recent
 //       *other* completed match, or null (never played together before, or
 //       that history only exists under Basic tier, which records nothing here).
 //     lastHero: hero name string from their most recent *other* match together
-//       (plan §11 C2), or null — same Standard-tier-only caveat as lastResult.
+//       (plan §11 C2), or null — same Full-tier-only caveat as lastResult.
 //     matchStats: { kills, deaths } against this player from THIS match only
 //       (Full tier only) — updated live as kill_feed events resolve, re-emitted
 //       immediately rather than waiting for the next roster tick.
 //     fullRecord: DejaVuStorage.getRecordAgainst(tag)'s summary (wins/losses,
-//       split by teammate/enemy), or null — same Standard-tier-only caveat as
+//       split by teammate/enemy), or null — same Full-tier-only caveat as
 //       lastResult, read once and cached per match like everything else here.
 //     lastSide: true if they were on your team the last time you shared a match,
 //       false if they were against you, null if unknown (never met before, or
@@ -81,7 +81,7 @@ var DejaVuMatchSession = (function () {
   var modeLocked = false; // set at match_end, see handleMatchInfo
   var localTag = null;     // the local player's own battlenet_tag this match
   // Your own play this match (0.5.0), written onto the encounters row for the
-  // History Sessions/Matches views. Hero picks from Standard tier up; kills and
+  // History Sessions/Matches views. Hero picks on the Full tier; kills and
   // deaths only at Full, the same rule as the per-player K/D.
   var selfStats = null;
   function resetSelf() { selfStats = { heroPicks: {}, rolePicks: {}, lastHero: null, kills: 0, deaths: 0, ended: false }; }

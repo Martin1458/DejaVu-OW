@@ -221,6 +221,34 @@ var DejaVuBackup = (function () {
     }).catch(function () { cb(null); });
   }
 
+  // "Erase the backups too" when clearing history. Overwolf has no call that
+  // deletes a file from Documents, so each backup is overwritten with one that
+  // holds nobody; readSlot treats that as no backup. cb(true) only if every
+  // file that exists was overwritten. Manual exports are left alone.
+  function eraseAll(cb) {
+    var empty = JSON.stringify({ format: FORMAT, version: VERSION, exported_at: null,
+      players: [], encounters: [], encounter_participants: [] });
+    var pending = SLOTS, ok = true;
+    function done() {
+      pending -= 1;
+      if (pending > 0) return;
+      logDiag('erased all backups -> ' + (ok ? 'ok' : 'FAILED'));
+      if (ok) releaseProtection();
+      cb(ok);
+    }
+    for (var slot = 1; slot <= SLOTS; slot++) {
+      (function (path) {
+        overwolf.io.fileExists(path, function (exists) {
+          if (exists && exists.success && !exists.found) { done(); return; }
+          overwolf.io.writeFileContents(path, empty, overwolf.io.enums.eEncoding.UTF8, false, function (result) {
+            if (!result || !result.success) ok = false;
+            done();
+          });
+        });
+      })(slotPath(slot));
+    }
+  }
+
   function openFolder() {
     if (overwolf.utils && overwolf.utils.openWindowsExplorer) {
       overwolf.utils.openWindowsExplorer(folder(), function () {});
@@ -238,6 +266,7 @@ var DejaVuBackup = (function () {
     findRestoreOffer: findRestoreOffer,
     protectNewestIfEmpty: protectNewestIfEmpty,
     releaseProtection: releaseProtection,
+    eraseAll: eraseAll,
     folder: folder,
     openFolder: openFolder
   };
